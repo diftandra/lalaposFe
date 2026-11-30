@@ -1,14 +1,20 @@
-# Keep the build context small; dependencies and the build run inside Docker.
+# Keep the build context minimal; only package*.json, config, src/, and nginx.conf are needed.
 .git
 .firebase
 .editorconfig
+.gitattributes
+.gitignore
+.nvmrc
 .vscode
+.DS_Store
 node_modules
 dist
 .angular
 /e2e
 /docs
-.gitignore
+tsconfig.spec.json
+**/*.spec.ts
+test.csv
 *.zip
 *.7z
 *.md

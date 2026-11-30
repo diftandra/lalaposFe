@@ -1,21 +1,28 @@
 # syntax=docker/dockerfile:1
-# Lala PoS frontend: the Angular app is built inside Docker (Node 16, required by
-# Angular 13), then served by nginx on 4200. nginx proxies /lala-pos/ to the
-# backend service (see nginx.conf), so run it through lalapos-be/docker-compose.yml.
+# Lala PoS frontend: Angular 13 built inside Docker (Node 16) with persistent
+# npm + Angular/Webpack BuildKit caches and explicit COPY layers so nginx.conf
+# or non-source changes never trigger a full Angular rebuild.
 
 # ─── Build ────────────────────────────────────────────────────────────────────
 FROM node:16-alpine AS build
 WORKDIR /app
 
-# Install dependencies first: reused until package*.json changes.
+# 1. Install dependencies + pre-compile legacy View Engine libs (ngcc) once
 COPY package.json package-lock.json ./
-RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
+RUN --mount=type=cache,id=lalapos-fe-npm,target=/root/.npm \
+    npm ci --no-audit --no-fund --prefer-offline \
+    && npx ngcc --properties es2015 browser module main --first-only
 
-COPY . .
-RUN npm run build -- --configuration production
+# 2. Build configuration (changes rarely; isolated from src/ and nginx.conf)
+COPY angular.json tsconfig.json tsconfig.app.json tailwind.config.js .browserslistrc ./
+
+# 3. Application source (changes most often; reuses persistent Angular disk cache)
+COPY src ./src
+RUN --mount=type=cache,id=lalapos-fe-angular,target=/app/.angular/cache \
+    npm run build -- --configuration production
 
 # ─── Runtime ──────────────────────────────────────────────────────────────────
-FROM nginxinc/nginx-unprivileged
+FROM nginxinc/nginx-unprivileged:alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist/lala-pos/ /usr/share/nginx/html
 EXPOSE 4200
