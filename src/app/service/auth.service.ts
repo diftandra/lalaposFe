@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
-import { ENC_KEY, sessionStorage_menu_key, sessionStorage_password_key, sessionStorage_username_key } from '../model/general';
+import { ENC_KEY, sessionStorage_menu_key, sessionStorage_password_key, sessionStorage_token_key, sessionStorage_username_key } from '../model/general';
 import * as crypto from 'crypto-js';
 @Injectable({
   providedIn: 'root'
@@ -10,7 +10,11 @@ export class AuthService {
   isLoggin = new BehaviorSubject<boolean>(false)
 
   constructor() {
-    if (sessionStorage.getItem(sessionStorage_password_key) && sessionStorage.getItem(sessionStorage_username_key))
+    if (
+      sessionStorage.getItem(sessionStorage_password_key) &&
+      sessionStorage.getItem(sessionStorage_username_key) &&
+      sessionStorage.getItem(sessionStorage_token_key)
+    )
       this.isLoggin.next(true)
   }
 

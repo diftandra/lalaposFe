@@ -9,6 +9,8 @@ import { sessionStorage_token_key } from 'src/app/model/general';
 })
 export class HttpInterceptorService implements HttpInterceptor {
 
+  private redirecting = false;
+
   constructor() { }
 
   intercept(req: HttpRequest<any>, next: HttpHandler): Observable<HttpEvent<any>> {
@@ -16,6 +18,7 @@ export class HttpInterceptorService implements HttpInterceptor {
     // Login endpoints are public and must NOT carry a (possibly stale) token,
     // otherwise an expired token could interfere with logging back in.
     const isAuthEndpoint = req.url.includes('/lala-pos/login');
+    const isQzSignEndpoint = req.url.includes('/lala-pos/qz/sign');
 
     const token = sessionStorage.getItem(sessionStorage_token_key);
     const authReq = (token && !isAuthEndpoint)
@@ -24,13 +27,21 @@ export class HttpInterceptorService implements HttpInterceptor {
 
     return next.handle(authReq).pipe(timeout(60000), catchError((error: HttpErrorResponse) => {
 
+      // If QZ Tray signing fails with 401 right after an order is saved, let the
+      // print catch block show "Print gagal, cetak ulang dari Daftar Order" instead
+      // of wiping sessionStorage and kicking the cashier out mid-receipt.
+      if (error.status === 401 && isQzSignEndpoint) {
+        return throwError(error);
+      }
+
       // Session expired / not authenticated on a protected call: clear the
-      // session and bounce to login. Never do this for the login call itself
-      // (a failed login is handled by the login component), and avoid a loop.
+      // session and bounce to /login (absolute path so nested routes like
+      // /order/input-order don't resolve to /order/login).
       if (error.status === 401 && !isAuthEndpoint) {
         sessionStorage.clear();
-        if (!location.pathname.endsWith('/login')) {
-          location.href = 'login';
+        if (!this.redirecting && !location.pathname.endsWith('/login')) {
+          this.redirecting = true;
+          location.href = '/login';
         }
         return throwError(error);
       }
