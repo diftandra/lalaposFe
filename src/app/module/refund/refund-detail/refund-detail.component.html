@@ -1,0 +1,260 @@
+<div class="px-4 sm:px-8 pb-10">
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+    <div>
+      <h1 class="text-2xl font-bold text-base-content">Detail &amp; Proses Refund</h1>
+      <p class="text-sm text-base-content/60">Pilih barang dan jumlah yang ingin direfund. Stok hanya bertambah jika "Masuk Stok" dicentang.</p>
+    </div>
+    <button type="button" class="btn btn-sm btn-ghost border border-base-300 normal-case" (click)="goBack()">
+      &larr; Kembali ke Daftar Refund
+    </button>
+  </div>
+
+  <div *ngIf="feedback" role="status" aria-live="polite" class="alert py-2.5 mb-5 text-sm"
+    [ngClass]="{
+      'alert-success': feedback.type === 'success',
+      'alert-warning': feedback.type === 'warning',
+      'alert-error': feedback.type === 'error'
+    }">
+    <span>{{ feedback.text }}</span>
+  </div>
+
+  <div *ngIf="loading" class="flex justify-center py-12">
+    <span class="loading loading-spinner loading-lg text-primary"></span>
+  </div>
+
+  <ng-container *ngIf="!loading && header">
+    <!-- Order Summary Card -->
+    <div class="card bg-base-100 shadow-md mb-5">
+      <div class="card-body p-5">
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+          <div>
+            <p class="text-xs uppercase tracking-wide text-base-content/50">Kode Transaksi</p>
+            <p class="font-mono font-bold text-base-content">{{ header.salesHeaderCode }}</p>
+          </div>
+          <div>
+            <p class="text-xs uppercase tracking-wide text-base-content/50">Nama Pembeli</p>
+            <p class="font-semibold text-base-content">{{ header.customerName || '-' }}</p>
+          </div>
+          <div>
+            <p class="text-xs uppercase tracking-wide text-base-content/50">Tanggal Order</p>
+            <p class="font-semibold text-base-content">{{ header.orderDate | date : 'dd MMM yyyy HH:mm' }}</p>
+          </div>
+          <div>
+            <p class="text-xs uppercase tracking-wide text-base-content/50">Total Bon</p>
+            <p class="font-bold text-primary text-base">Rp {{ header.grandTotal | number }}</p>
+          </div>
+          <div>
+            <p class="text-xs uppercase tracking-wide text-base-content/50">Sudah Direfund</p>
+            <p class="font-bold text-base" [ngClass]="header.refundedTotal > 0 ? 'text-error' : 'text-base-content/50'">
+              Rp {{ header.refundedTotal | number }}
+            </p>
+          </div>
+          <div>
+            <p class="text-xs uppercase tracking-wide text-base-content/50">Status</p>
+            <span class="badge badge-sm mt-1 font-medium"
+              [ngClass]="{
+                'badge-ghost': header.refundStatus === 'NONE',
+                'badge-warning': header.refundStatus === 'PARTIAL',
+                'badge-error text-white': header.refundStatus === 'FULL'
+              }">
+              {{ header.refundStatus === 'FULL' ? 'Refund Penuh' : (header.refundStatus === 'PARTIAL' ? 'Refund Sebagian' : 'Belum Refund') }}
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Refund Selection Card -->
+    <div class="card bg-base-100 shadow-md mb-5">
+      <div class="card-body p-4 sm:p-5">
+        <div class="flex flex-wrap items-end justify-between gap-4 mb-4">
+          <div>
+            <h2 class="text-lg font-bold text-base-content">Daftar Barang dalam Transaksi</h2>
+            <p class="text-xs text-base-content/60">Alasan <strong>Kedaluwarsa</strong> / <strong>Rusak</strong> otomatis tidak mengembalikan barang ke stok jual.</p>
+          </div>
+
+          <div *ngIf="selectableLines.length > 0" class="form-control w-64">
+            <label for="default-refund-reason" class="label py-0.5">
+              <span class="label-text text-xs font-medium text-base-content/70">Terapkan Alasan Default ke Semua</span>
+            </label>
+            <select id="default-refund-reason" class="select select-bordered select-sm h-9"
+              [ngModel]="defaultReason" (ngModelChange)="onDefaultReasonChange($event)">
+              <option *ngFor="let r of reasons" [value]="r.value">{{ r.label }}</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="table table-sm w-full">
+            <thead>
+              <tr class="bg-base-200 text-base-content/70">
+                <th class="w-10">
+                  <input type="checkbox" class="checkbox checkbox-sm checkbox-primary"
+                    [disabled]="selectableLines.length === 0"
+                    [checked]="allSelected"
+                    (change)="toggleSelectAll($any($event.target).checked)"
+                    aria-label="Pilih semua barang">
+                </th>
+                <th>Produk</th>
+                <th class="text-right">Terjual</th>
+                <th class="text-right">Sisa Refund</th>
+                <th class="text-center">Qty Refund</th>
+                <th>Alasan</th>
+                <th class="text-center">Kembalikan Stok?</th>
+                <th class="text-right">Nilai Refund</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let line of lines" [ngClass]="{
+                'bg-primary/5': line.selected,
+                'opacity-50': line.item.remainingQty <= 0
+              }">
+                <td>
+                  <input type="checkbox" class="checkbox checkbox-sm checkbox-primary"
+                    [disabled]="line.item.remainingQty <= 0"
+                    [checked]="line.selected"
+                    (change)="toggleLine(line, $any($event.target).checked)"
+                    [attr.aria-label]="'Pilih ' + line.item.productDesc">
+                </td>
+                <td>
+                  <div class="font-medium text-base-content">{{ line.item.brandName }} {{ line.item.productDesc }}</div>
+                  <div class="text-xs text-base-content/60 font-mono">
+                    {{ line.item.productCode }} &middot; Rp {{ line.item.unitNetPrice | number }} / {{ line.item.unitAmount }}
+                    <span *ngIf="line.item.discount > 0" class="text-warning ml-1">(diskon Rp {{ line.item.discount | number }})</span>
+                  </div>
+                </td>
+                <td class="text-right whitespace-nowrap">
+                  {{ line.item.soldQty | number }} {{ line.item.unitAmount }}
+                  <div *ngIf="line.item.refundedQty > 0" class="text-xs text-error">
+                    ({{ line.item.refundedQty | number }} direfund)
+                  </div>
+                </td>
+                <td class="text-right font-semibold whitespace-nowrap">
+                  <span *ngIf="line.item.remainingQty > 0">{{ line.item.remainingQty | number }} {{ line.item.unitAmount }}</span>
+                  <span *ngIf="line.item.remainingQty <= 0" class="badge badge-xs badge-error text-white">Habis</span>
+                </td>
+                <td class="text-center">
+                  <div *ngIf="line.item.remainingQty > 0" class="inline-flex items-center gap-1">
+                    <button type="button" class="btn btn-xs btn-ghost border border-base-300 px-2"
+                      [disabled]="line.qtyRefund <= 1"
+                      (click)="stepQty(line, -1)"
+                      [attr.aria-label]="'Kurangi qty refund ' + line.item.productDesc">&minus;</button>
+                    <input #qtyInput type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
+                      enterkeyhint="done"
+                      class="input input-xs input-bordered w-14 text-center font-mono"
+                      [value]="line.qtyRefund"
+                      [attr.aria-label]="'Qty refund ' + line.item.productDesc"
+                      (focus)="qtyInput.select()"
+                      (keydown.enter)="onQtyEnter($event, line, qtyInput)"
+                      (change)="commitQty(line, qtyInput)">
+                    <button type="button" class="btn btn-xs btn-ghost border border-base-300 px-2"
+                      [disabled]="line.qtyRefund >= line.item.remainingQty"
+                      (click)="stepQty(line, 1)"
+                      [attr.aria-label]="'Tambah qty refund ' + line.item.productDesc">+</button>
+                  </div>
+                  <span *ngIf="line.item.remainingQty <= 0" class="text-xs text-base-content/40">&mdash;</span>
+                </td>
+                <td>
+                  <select *ngIf="line.item.remainingQty > 0"
+                    class="select select-bordered select-xs h-8 w-44"
+                    [ngModel]="line.reason"
+                    (ngModelChange)="onLineReasonChange(line, $event)"
+                    [attr.aria-label]="'Alasan refund ' + line.item.productDesc">
+                    <option *ngFor="let r of reasons" [value]="r.value">{{ r.label }}</option>
+                  </select>
+                </td>
+                <td class="text-center">
+                  <label *ngIf="line.item.remainingQty > 0" class="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input type="checkbox" class="checkbox checkbox-xs checkbox-success"
+                      [(ngModel)]="line.restock"
+                      [attr.aria-label]="'Kembalikan stok ' + line.item.productDesc">
+                    <span class="text-xs font-medium"
+                      [ngClass]="line.restock ? 'text-success' : 'text-error'">
+                      {{ line.restock ? 'Masuk Stok' : 'Buang / Rusak' }}
+                    </span>
+                  </label>
+                </td>
+                <td class="text-right font-semibold whitespace-nowrap"
+                  [ngClass]="line.selected ? 'text-error' : 'text-base-content/40'">
+                  Rp {{ lineRefundAmount(line) | number }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Notes + Submit Footer -->
+        <div *ngIf="selectableLines.length > 0" class="mt-5 pt-4 border-t border-base-200 flex flex-wrap items-end justify-between gap-4">
+          <div class="form-control flex-1 min-w-[260px] max-w-lg">
+            <label for="refund-notes" class="label py-0.5">
+              <span class="label-text text-xs font-medium text-base-content/70">Catatan Refund (opsional)</span>
+            </label>
+            <input id="refund-notes" type="text" [(ngModel)]="notes" maxlength="300"
+              placeholder="Contoh: Kemasan bocor / expired tgl ..."
+              class="input input-bordered input-sm h-10 w-full">
+          </div>
+
+          <div class="flex flex-wrap items-center gap-4">
+            <div class="text-right">
+              <p class="text-xs text-base-content/60">
+                Total Uang Kembali ({{ selectedLines.length }} item)
+              </p>
+              <p class="text-2xl font-extrabold text-error">
+                Rp {{ totalRefundAmount | number }}
+              </p>
+            </div>
+            <button type="button" class="btn btn-error text-white px-7 normal-case"
+              [disabled]="selectedLines.length === 0 || submitting"
+              (click)="confirmSubmit()">
+              <span *ngIf="submitting" class="loading loading-spinner loading-sm"></span>
+              {{ submitting ? 'Memproses...' : 'Proses Refund' }}
+            </button>
+          </div>
+        </div>
+
+        <div *ngIf="selectableLines.length === 0" class="mt-4 alert bg-base-200 text-sm">
+          <span>Semua barang pada transaksi ini sudah direfund penuh.</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Prior Refunds on This Invoice -->
+    <div *ngIf="priorRefunds.length > 0" class="card bg-base-100 shadow-md">
+      <div class="card-body p-4 sm:p-5">
+        <h2 class="text-lg font-bold text-base-content mb-3">Riwayat Refund Transaksi Ini</h2>
+        <div class="space-y-3">
+          <div *ngFor="let rec of priorRefunds" class="rounded-xl border border-base-200 p-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-base-200">
+              <div>
+                <span class="font-mono font-bold text-sm">{{ rec.refundCode }}</span>
+                <span class="text-xs text-base-content/60 ml-2">
+                  {{ rec.refundDate | date : 'dd MMM yyyy HH:mm' }} &middot; oleh {{ rec.processedBy || '-' }}
+                </span>
+                <p *ngIf="rec.notes" class="text-xs text-base-content/70 mt-0.5 italic">Catatan: {{ rec.notes }}</p>
+              </div>
+              <div class="flex items-center gap-3">
+                <span class="font-bold text-error">Rp {{ rec.totalRefund | number }}</span>
+                <button type="button" class="btn btn-xs btn-outline normal-case" (click)="printRefundSlip(rec)">
+                  Cetak Bukti
+                </button>
+              </div>
+            </div>
+            <div class="mt-2 space-y-1">
+              <div *ngFor="let it of rec.items" class="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span>{{ it.brandName }} {{ it.productDesc }}</span>
+                  <span class="text-xs text-base-content/60 font-mono">({{ it.qtyRefund | number }} {{ it.unitAmount }})</span>
+                  <span class="badge badge-xs badge-outline">{{ reasonLabel(it.reason) }}</span>
+                  <span class="badge badge-xs" [ngClass]="it.restock ? 'badge-success text-white' : 'badge-error badge-outline'">
+                    {{ it.restock ? 'Masuk Stok' : 'Tidak Restock' }}
+                  </span>
+                </div>
+                <span class="font-medium">Rp {{ it.refundSubtotal | number }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </ng-container>
+</div>

@@ -1,0 +1,14 @@
+table {
+  width: 100%;
+}
+
+th {
+  color: #65748b;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+td {
+  color: #333333;
+  font-size: 14px;
+}

@@ -170,6 +170,9 @@ export class DaftarOrderComponent implements OnInit, AfterViewInit {
   reviewOrder(id: string) {
     this.router.navigate(['order/review-order/', id])
   }
+  refundOrder(id: string) {
+    this.router.navigate(['refund/detail', id]);
+  }
   delete(id: string) {
     this.rest.delOrderHeader(id).subscribe(event => {
       if (event.type == HttpEventType.Response && event.body && event.ok) {
