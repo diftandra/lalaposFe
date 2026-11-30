@@ -22,6 +22,26 @@ export interface SalesReceipt {
   change: number;
 }
 
+export interface RefundReceiptItem {
+  name: string;
+  qty: number;
+  unit: string;
+  subtotal: number;
+  reason: string;
+  restock: boolean;
+}
+
+export interface RefundReceipt {
+  refundCode: string;
+  salesHeaderCode: string;
+  customerName: string;
+  refundDate: string;
+  processedBy: string;
+  notes?: string;
+  items: RefundReceiptItem[];
+  totalRefund: number;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -277,6 +297,58 @@ export class QzTrayService {
     c.push('KLAIM MAX 1x24 JAM\n');
     c.push('HARAP PERIKSA KEMBALI BARANG ANDA\n');
     c.push('\n\n\n\n\n\n');
+    c.push(GS + 'V' + '\x00');
+
+    await this.printRaw(printerName, c);
+  }
+
+  /**
+   * Print a refund / return slip (80mm, 48 columns)
+   */
+  async printRefundReceipt(printerName: string, receipt: RefundReceipt): Promise<void> {
+    const W = 48;
+    const ESC = '\x1B';
+    const GS = '\x1D';
+    const fmt = (n: number) => Number(n || 0).toLocaleString('id-ID');
+    const separator = '-'.repeat(W) + '\n';
+    const leftRight = (left: string, right: string) =>
+      left + ' '.repeat(Math.max(1, W - left.length - right.length)) + right + '\n';
+
+    const c: string[] = [];
+    c.push(ESC + '@');
+    c.push(ESC + 'a' + '\x01');
+    c.push(ESC + '!' + '\x30', 'TOKO LALA\n', ESC + '!' + '\x00');
+    c.push(ESC + 'E' + '\x01', 'BUKTI REFUND / RETUR\n', ESC + 'E' + '\x00');
+    c.push('\n');
+
+    c.push(ESC + 'a' + '\x00');
+    c.push('No. Refund : ' + receipt.refundCode + '\n');
+    c.push('No. Bon    : ' + receipt.salesHeaderCode + '\n');
+    c.push('Pembeli    : ' + (receipt.customerName || '-') + '\n');
+    c.push('Tanggal    : ' + receipt.refundDate + '\n');
+    c.push('Petugas    : ' + (receipt.processedBy || '-') + '\n');
+    c.push(separator);
+
+    receipt.items.forEach(item => {
+      c.push((item.name || '').substring(0, W) + '\n');
+      const left = `${Number(item.qty)} ${item.unit || ''} [${item.reason}]`;
+      c.push(leftRight(left.substring(0, 34), fmt(item.subtotal)));
+      c.push((item.restock ? '  * Dikembalikan ke stok' : '  * Tidak dikembalikan ke stok') + '\n');
+    });
+
+    if (receipt.notes) {
+      c.push(separator);
+      c.push('Catatan: ' + receipt.notes.substring(0, 120) + '\n');
+    }
+
+    c.push(separator);
+    c.push(ESC + 'E' + '\x01');
+    c.push(leftRight('TOTAL REFUND', 'Rp ' + fmt(receipt.totalRefund)));
+    c.push(ESC + 'E' + '\x00');
+    c.push(separator);
+    c.push(ESC + 'a' + '\x01');
+    c.push('SIMPAN SEBAGAI BUKTI REFUND\n');
+    c.push('\n\n\n\n\n');
     c.push(GS + 'V' + '\x00');
 
     await this.printRaw(printerName, c);

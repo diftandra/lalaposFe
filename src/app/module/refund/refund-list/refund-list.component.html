@@ -1,0 +1,247 @@
+<div class="px-4 sm:px-8 pb-10">
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+    <div>
+      <h1 class="text-2xl font-bold text-base-content">Refund Barang</h1>
+      <p class="text-sm text-base-content/60">Pilih transaksi penjualan untuk memproses refund barang rusak, kedaluwarsa, atau retur.</p>
+    </div>
+
+    <!-- Accessible tablist -->
+    <div role="tablist" aria-label="Menu Refund" class="tabs tabs-boxed bg-base-100 shadow-sm p-1">
+      <button type="button" role="tab" class="tab font-medium"
+        [class.tab-active]="activeTab === 'sales'"
+        [attr.aria-selected]="activeTab === 'sales'"
+        (click)="switchTab('sales')">
+        Pilih Transaksi
+      </button>
+      <button type="button" role="tab" class="tab font-medium"
+        [class.tab-active]="activeTab === 'history'"
+        [attr.aria-selected]="activeTab === 'history'"
+        (click)="switchTab('history')">
+        Riwayat Refund
+      </button>
+    </div>
+  </div>
+
+  <!-- TAB 1: All Sales List -->
+  <div *ngIf="activeTab === 'sales'" class="card bg-base-100 shadow-md">
+    <div class="card-body p-4 sm:p-5">
+      <form [formGroup]="salesFilterForm" (ngSubmit)="onSalesFilterChange()" class="flex flex-wrap items-end gap-3 mb-4">
+        <div class="form-control flex-1 min-w-[220px]">
+          <label for="refund-sales-search" class="label py-0.5">
+            <span class="label-text text-xs font-medium text-base-content/70">Cari Kode Transaksi / Pembeli</span>
+          </label>
+          <input id="refund-sales-search" type="search" formControlName="search"
+            autocomplete="off" spellcheck="false"
+            (input)="onSalesSearchInput()"
+            placeholder="Contoh: INV-2026-... atau nama pembeli"
+            class="input input-bordered input-sm h-10 w-full">
+        </div>
+        <div class="form-control w-40">
+          <label for="refund-sales-start" class="label py-0.5">
+            <span class="label-text text-xs font-medium text-base-content/70">Tanggal Mulai</span>
+          </label>
+          <input id="refund-sales-start" type="date" formControlName="startDate"
+            (change)="onSalesFilterChange()"
+            class="input input-bordered input-sm h-10 w-full">
+        </div>
+        <div class="form-control w-40">
+          <label for="refund-sales-end" class="label py-0.5">
+            <span class="label-text text-xs font-medium text-base-content/70">Tanggal Akhir</span>
+          </label>
+          <input id="refund-sales-end" type="date" formControlName="endDate"
+            (change)="onSalesFilterChange()"
+            class="input input-bordered input-sm h-10 w-full">
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm h-10 border border-base-300" (click)="resetSalesFilter()">
+          Reset
+        </button>
+      </form>
+
+      <div *ngIf="loadingSales" class="flex justify-center py-8">
+        <span class="loading loading-spinner loading-md text-primary"></span>
+      </div>
+
+      <div *ngIf="!loadingSales" class="overflow-x-auto">
+        <table mat-table [dataSource]="salesData" matSort (matSortChange)="onSalesSort($event)" class="w-full">
+          <ng-container matColumnDef="salesHeaderCode">
+            <th mat-header-cell *matHeaderCellDef mat-sort-header>Kode Transaksi</th>
+            <td mat-cell *matCellDef="let element" class="font-mono font-medium">{{ element.salesHeaderCode }}</td>
+          </ng-container>
+
+          <ng-container matColumnDef="customerName">
+            <th mat-header-cell *matHeaderCellDef mat-sort-header>Nama Pembeli</th>
+            <td mat-cell *matCellDef="let element">{{ element.customerName || '-' }}</td>
+          </ng-container>
+
+          <ng-container matColumnDef="orderDate">
+            <th mat-header-cell *matHeaderCellDef mat-sort-header>Waktu Transaksi</th>
+            <td mat-cell *matCellDef="let element">{{ element.orderDate | date : 'dd MMM yyyy HH:mm' }}</td>
+          </ng-container>
+
+          <ng-container matColumnDef="grandTotal">
+            <th mat-header-cell *matHeaderCellDef mat-sort-header arrowPosition="before">Total Bon</th>
+            <td mat-cell *matCellDef="let element" class="text-right font-medium">Rp {{ element.grandTotal | number }}</td>
+          </ng-container>
+
+          <ng-container matColumnDef="refundedTotal">
+            <th mat-header-cell *matHeaderCellDef>Sudah Direfund</th>
+            <td mat-cell *matCellDef="let element" class="text-right"
+              [ngClass]="element.refundedTotal > 0 ? 'text-error font-semibold' : 'text-base-content/40'">
+              {{ element.refundedTotal > 0 ? ('Rp ' + (element.refundedTotal | number)) : '-' }}
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="refundStatus">
+            <th mat-header-cell *matHeaderCellDef>Status</th>
+            <td mat-cell *matCellDef="let element">
+              <span class="badge badge-sm font-medium"
+                [ngClass]="{
+                  'badge-ghost': element.refundStatus === 'NONE',
+                  'badge-warning': element.refundStatus === 'PARTIAL',
+                  'badge-error text-white': element.refundStatus === 'FULL'
+                }">
+                {{ element.refundStatus === 'FULL' ? 'Refund Penuh' : (element.refundStatus === 'PARTIAL' ? 'Refund Sebagian' : 'Belum Refund') }}
+              </span>
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="actn">
+            <th mat-header-cell *matHeaderCellDef></th>
+            <td mat-cell *matCellDef="let element" class="text-right">
+              <button type="button" class="btn btn-xs normal-case"
+                [ngClass]="element.refundStatus === 'FULL' ? 'btn-ghost border border-base-300' : 'btn-primary'"
+                (click)="$event.stopPropagation(); openRefundDetail(element.salesHeaderCode)">
+                {{ element.refundStatus === 'FULL' ? 'Lihat Detail' : 'Proses Refund' }}
+              </button>
+            </td>
+          </ng-container>
+
+          <tr mat-header-row *matHeaderRowDef="salesDisplayedColumns" class="bg-base-200 h-12"></tr>
+          <tr mat-row *matRowDef="let row; columns: salesDisplayedColumns"
+            (click)="openRefundDetail(row.salesHeaderCode)"
+            class="hover:bg-base-200/60 cursor-pointer transition-colors"></tr>
+        </table>
+
+        <div *ngIf="salesData.length === 0" class="text-center py-8 text-base-content/50">
+          Data transaksi tidak ditemukan
+        </div>
+      </div>
+
+      <mat-paginator [length]="salesTotal" [pageIndex]="salesPageIndex" [pageSize]="salesPageSize"
+        [pageSizeOptions]="[10, 25, 50]" showFirstLastButtons
+        (page)="onSalesPage($event)" aria-label="Pilih halaman transaksi"></mat-paginator>
+    </div>
+  </div>
+
+  <!-- TAB 2: Refund History -->
+  <div *ngIf="activeTab === 'history'" class="card bg-base-100 shadow-md">
+    <div class="card-body p-4 sm:p-5">
+      <div *ngIf="printNotice" role="status" aria-live="polite" class="alert py-2 mb-4 text-sm"
+        [ngClass]="printNotice.type === 'success' ? 'alert-success' : 'alert-error'">
+        <span>{{ printNotice.text }}</span>
+      </div>
+
+      <form [formGroup]="historyFilterForm" (ngSubmit)="onHistoryFilterChange()" class="flex flex-wrap items-end gap-3 mb-4">
+        <div class="form-control flex-1 min-w-[200px]">
+          <label for="refund-hist-search" class="label py-0.5">
+            <span class="label-text text-xs font-medium text-base-content/70">Cari Kode Refund / Bon / Pembeli</span>
+          </label>
+          <input id="refund-hist-search" type="search" formControlName="search"
+            autocomplete="off" spellcheck="false"
+            (input)="onHistorySearchInput()"
+            placeholder="REF-..., INV-..., atau pembeli"
+            class="input input-bordered input-sm h-10 w-full">
+        </div>
+        <div class="form-control w-48">
+          <label for="refund-hist-reason" class="label py-0.5">
+            <span class="label-text text-xs font-medium text-base-content/70">Alasan</span>
+          </label>
+          <select id="refund-hist-reason" formControlName="reason"
+            (change)="onHistoryFilterChange()"
+            class="select select-bordered select-sm h-10 w-full">
+            <option value="">Semua Alasan</option>
+            <option *ngFor="let r of reasons" [value]="r.value">{{ r.label }}</option>
+          </select>
+        </div>
+        <div class="form-control w-40">
+          <label for="refund-hist-start" class="label py-0.5">
+            <span class="label-text text-xs font-medium text-base-content/70">Tanggal Mulai</span>
+          </label>
+          <input id="refund-hist-start" type="date" formControlName="startDate"
+            (change)="onHistoryFilterChange()"
+            class="input input-bordered input-sm h-10 w-full">
+        </div>
+        <div class="form-control w-40">
+          <label for="refund-hist-end" class="label py-0.5">
+            <span class="label-text text-xs font-medium text-base-content/70">Tanggal Akhir</span>
+          </label>
+          <input id="refund-hist-end" type="date" formControlName="endDate"
+            (change)="onHistoryFilterChange()"
+            class="input input-bordered input-sm h-10 w-full">
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm h-10 border border-base-300" (click)="resetHistoryFilter()">
+          Reset
+        </button>
+      </form>
+
+      <div *ngIf="loadingHistory" class="flex justify-center py-8">
+        <span class="loading loading-spinner loading-md text-primary"></span>
+      </div>
+
+      <div *ngIf="!loadingHistory && historyData.length === 0" class="text-center py-10 text-base-content/50">
+        Belum ada riwayat refund
+      </div>
+
+      <div *ngIf="!loadingHistory && historyData.length > 0" class="space-y-3">
+        <div *ngFor="let rec of historyData" class="rounded-xl border border-base-200 bg-base-100 p-4 shadow-sm">
+          <div class="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-base-200">
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-mono font-bold text-base-content">{{ rec.refundCode }}</span>
+                <span class="text-base-content/40">&rarr;</span>
+                <button type="button" class="link link-primary font-mono text-sm" (click)="openRefundDetail(rec.salesHeaderCode)">
+                  {{ rec.salesHeaderCode }}
+                </button>
+                <span class="badge badge-sm badge-outline">{{ reasonLabel(rec.reason) }}</span>
+              </div>
+              <p class="text-xs text-base-content/60 mt-1">
+                Pembeli: <strong class="text-base-content/80">{{ rec.customerName || '-' }}</strong>
+                &middot; {{ rec.refundDate | date : 'dd MMM yyyy HH:mm' }}
+                &middot; Petugas: {{ rec.processedBy || '-' }}
+              </p>
+              <p *ngIf="rec.notes" class="text-xs text-base-content/70 mt-1 italic">Catatan: {{ rec.notes }}</p>
+            </div>
+            <div class="flex items-center gap-3">
+              <div class="text-right">
+                <p class="text-xs text-base-content/50">Total Refund</p>
+                <p class="text-lg font-bold text-error">Rp {{ rec.totalRefund | number }}</p>
+              </div>
+              <button type="button" class="btn btn-xs btn-outline normal-case" (click)="printRefundSlip(rec)">
+                Cetak Bukti
+              </button>
+            </div>
+          </div>
+
+          <div class="mt-2.5 space-y-1.5">
+            <div *ngFor="let item of rec.items" class="flex flex-wrap items-center justify-between gap-2 text-sm py-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-medium">{{ item.brandName }} {{ item.productDesc }}</span>
+                <span class="text-xs text-base-content/60 font-mono">({{ item.qtyRefund | number }} {{ item.unitAmount }})</span>
+                <span class="badge badge-xs"
+                  [ngClass]="item.restock ? 'badge-success text-white' : 'badge-error badge-outline'">
+                  {{ item.restock ? 'Masuk Stok' : 'Tidak Restock' }}
+                </span>
+                <span class="text-xs text-base-content/50">{{ reasonLabel(item.reason) }}</span>
+              </div>
+              <span class="font-medium">Rp {{ item.refundSubtotal | number }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <mat-paginator [length]="historyTotal" [pageIndex]="historyPageIndex" [pageSize]="historyPageSize"
+        [pageSizeOptions]="[10, 25, 50]" showFirstLastButtons
+        (page)="onHistoryPage($event)" aria-label="Pilih halaman riwayat refund"></mat-paginator>
+    </div>
+  </div>
+</div>

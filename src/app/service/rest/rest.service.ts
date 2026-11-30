@@ -278,4 +278,37 @@ export class RestService {
     const request = new HttpRequest('POST', url, { start_date: sDate, end_date: eDate }, { headers: header, responseType: 'arraybuffer' })
     return this.httpClient.request(request);
   }
+
+  //refund
+  getRefundSales(search?: string, startDate?: string, endDate?: string, currentPage?: number, pageSize?: number, sortDir?: string, sortCol?: string) {
+    let url = this.url + '/lala-pos/refund/sales';
+    let param = new HttpParams();
+    if (search) { param = param.append('search', search.trim()); }
+    if (startDate) { param = param.append('startDate', startDate); }
+    if (endDate) { param = param.append('endDate', endDate); }
+    if (currentPage !== undefined) { param = param.append('currentPage', currentPage.toString()); }
+    if (pageSize !== undefined) { param = param.append('pageSize', pageSize.toString()); }
+    if (sortDir) { param = param.append('sortDir', sortDir); }
+    if (sortCol) { param = param.append('sortCol', sortCol); }
+    return this.get(url, param);
+  }
+  getRefundSalesDetail(salesHeaderCode: string) {
+    let url = this.url + '/lala-pos/refund/sales/' + encodeURIComponent(salesHeaderCode);
+    return this.get(url);
+  }
+  postCreateRefund(data: string) {
+    let url = this.url + '/lala-pos/refund/create';
+    return this.post(url, undefined, data);
+  }
+  getRefundHistory(search?: string, reason?: string, startDate?: string, endDate?: string, currentPage?: number, pageSize?: number) {
+    let url = this.url + '/lala-pos/refund/history';
+    let param = new HttpParams();
+    if (search) { param = param.append('search', search.trim()); }
+    if (reason) { param = param.append('reason', reason); }
+    if (startDate) { param = param.append('startDate', startDate); }
+    if (endDate) { param = param.append('endDate', endDate); }
+    if (currentPage !== undefined) { param = param.append('currentPage', currentPage.toString()); }
+    if (pageSize !== undefined) { param = param.append('pageSize', pageSize.toString()); }
+    return this.get(url, param);
+  }
 }

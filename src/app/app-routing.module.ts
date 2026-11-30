@@ -40,6 +40,14 @@ const routes: Routes = [
     canActivate: [AuthGuardService]
   },
   {
+    path: 'refund',
+    loadChildren: () => import('./module/refund/refund.module').then(m => m.RefundModule),
+    data: {
+      breadcrumb: 'Refund',
+    },
+    canActivate: [AuthGuardService]
+  },
+  {
     path: 'pengaturan',
     loadChildren: () => import('./module/pengaturan/pengaturan.module').then(m => m.PengaturanModule),
     canActivate: [AuthGuardService]

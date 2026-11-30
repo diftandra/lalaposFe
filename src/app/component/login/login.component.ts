@@ -8,6 +8,7 @@ import { AuthService } from 'src/app/service/auth.service';
 import { RestService } from 'src/app/service/rest/rest.service';
 import * as crypto from 'crypto-js';
 import { Login, MenuBe } from 'src/app/model/profile';
+import packageJson from '../../../../package.json';
 
 @Component({
   selector: 'app-login',
@@ -23,6 +24,7 @@ export class LoginComponent {
   loading: boolean = false;
   showPassword: boolean = false;
   readonly year: number = new Date().getFullYear();
+  readonly version: string = packageJson.version;
 
   constructor(private router: Router, private authS: AuthService, private rest: RestService) { }
 
@@ -79,9 +81,9 @@ export class LoginComponent {
 
           sessionStorage.setItem(sessionStorage_username_key, username);
           sessionStorage.setItem(sessionStorage_password_key, pass);
-          this.authS.isLoggin.next(true)
           let menu: string[] = data.map(m => crypto.AES.encrypt(m.menu_code, ENC_KEY).toString());
-          sessionStorage.setItem(sessionStorage_menu_key, menu.toString())
+          sessionStorage.setItem(sessionStorage_menu_key, menu.toString());
+          this.authS.isLoggin.next(true);
 
           this.router.navigate(['home'])
         }

@@ -58,6 +58,7 @@
                             </button>
                             <mat-menu #menu="matMenu">
                                 <button mat-menu-item (click)="print(element)"><span>Print</span></button>
+                                <button mat-menu-item (click)="refundOrder(element.salesHeaderCode)"><span>Refund</span></button>
                                 <button mat-menu-item (click)="delete(element.salesHeaderCode)"><span>Hapus</span></button>
                             </mat-menu>
                         </td>

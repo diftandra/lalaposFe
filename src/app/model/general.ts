@@ -92,6 +92,12 @@ export let menuList: Menu[] = [
         ],
     },
     {
+        type: 'link',
+        name: 'Refund',
+        link: '/refund',
+        menu_code: 'MN014',
+    },
+    {
         type: 'submenu',
         name: 'Laporan',
         icon: 'assets/Icon/Vector.png',
@@ -187,5 +193,9 @@ export const MAPPING_MENU: pairValue[] = [
     {
         key: 'MN013',
         value: 'supplier',
+    },
+    {
+        key: 'MN014',
+        value: 'refund',
     },
 ]
