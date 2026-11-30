@@ -237,13 +237,18 @@ export class RestService {
     return this.httpClient.request(request);
   }
 
-  //dashbaord
+  //dashboard
+  getDashboardSummary(days: number = 7) {
+    let url = this.url + '/lala-pos/dashboard/summary';
+    let param = new HttpParams().append('days', days.toString());
+    return this.get(url, param);
+  }
   getDashbaordTotalPerDay(date: string) {
     let url = this.url + '/lala-pos/dashboard/order-per-date/' + date;
     return this.get(url, undefined);
   }
   getDashboardDataTabel() {
-    let url = this.url + '/lala-pos/order-per-dete/get-all-order';
+    let url = this.url + '/lala-pos/dashboard/order-per-date/get-all-order';
     return this.get(url, undefined);
   }
   getDashboardProductAlert() {

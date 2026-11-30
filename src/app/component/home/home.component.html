@@ -1,82 +1,453 @@
-<div class="px-4 sm:px-8 pb-10">
+<div class="px-4 sm:px-8 pb-10 space-y-6">
 
-  <!-- greeting -->
-  <div class="mb-6">
-    <h1 class="text-2xl sm:text-3xl font-bold text-base-content">Selamat datang di Toko Lala 👋</h1>
-    <p class="text-base-content/60 mt-1">{{ sysDate | date:'EEEE, dd MMMM yyyy' }}</p>
+  <!-- Header: Greeting + Quick Actions + Period Toggle -->
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <h1 class="text-2xl sm:text-3xl font-bold text-base-content">Selamat datang di Toko Lala</h1>
+      <p class="text-sm text-base-content/60 mt-0.5">{{ sysDate | date:'EEEE, dd MMMM yyyy' }}</p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <!-- Quick Actions (permission-aware) -->
+      <button *ngIf="canInputOrder" type="button" class="btn btn-sm btn-primary normal-case"
+        (click)="goTo('order/input-order')">
+        + Input Order
+      </button>
+      <button *ngIf="canInputStock" type="button" class="btn btn-sm btn-outline btn-primary normal-case"
+        (click)="goTo('stock/input-stock-barang')">
+        + Input Stok
+      </button>
+      <button *ngIf="canViewOrders" type="button" class="btn btn-sm btn-ghost border border-base-300 normal-case"
+        (click)="goTo('order')">
+        Daftar Order
+      </button>
+      <button *ngIf="canViewReport" type="button" class="btn btn-sm btn-ghost border border-base-300 normal-case"
+        (click)="goTo('report')">
+        Laporan
+      </button>
+
+      <!-- Period Selector -->
+      <div role="group" aria-label="Rentang waktu dashboard" class="inline-flex items-center gap-0.5 bg-base-100 shadow-sm rounded-lg p-0.5 border border-base-300 ml-1">
+        <button *ngFor="let opt of periodOptions" type="button"
+          class="btn btn-xs h-8 px-3 border-0 normal-case"
+          [ngClass]="selectedDays === opt ? 'btn-primary' : 'btn-ghost text-base-content/70'"
+          [attr.aria-pressed]="selectedDays === opt"
+          (click)="selectPeriod(opt)">
+          {{ opt }} Hari
+        </button>
+      </div>
+    </div>
   </div>
 
-  <div class="grid grid-cols-1 lg:grid-cols-[320px,1fr] gap-6">
+  <!-- Row 1: 4 KPI Cards -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+    <!-- KPI 1: Today Sales -->
+    <div class="card bg-base-100 shadow-md border-l-4 border-primary">
+      <div class="card-body p-4">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wide text-base-content/60">Penjualan Hari Ini</span>
+          <span *ngIf="kpis && kpis.todayVsYesterdayPct !== null"
+            class="badge badge-xs font-semibold"
+            [ngClass]="kpis.todayVsYesterdayPct >= 0 ? 'badge-success text-white' : 'badge-error text-white'">
+            {{ kpis.todayVsYesterdayPct >= 0 ? '▲ +' : '▼ ' }}{{ kpis.todayVsYesterdayPct }}%
+          </span>
+        </div>
+        <div class="text-2xl font-extrabold text-primary mt-1">
+          Rp {{ (kpis?.todaySales || 0) | number }}
+        </div>
+        <div class="text-xs text-base-content/60 mt-1 flex flex-wrap items-center justify-between gap-1">
+          <span>{{ (kpis?.todayOrders || 0) | number }} transaksi</span>
+          <span>Rata-rata Rp {{ (kpis?.todayAvgBasket || 0) | number }}</span>
+        </div>
+      </div>
+    </div>
 
-    <!-- sales stats -->
-    <div class="flex flex-col gap-4">
-      <div class="card bg-base-100 shadow-md">
-        <div class="card-body p-5">
-          <h2 class="card-title text-lg">Penjualan Hari Ini</h2>
+    <!-- KPI 2: Period Sales + MTD -->
+    <div class="card bg-base-100 shadow-md border-l-4 border-secondary">
+      <div class="card-body p-4">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wide text-base-content/60">Omzet {{ selectedDays }} Hari</span>
+          <span *ngIf="kpis && kpis.periodGrowthPct !== null"
+            class="badge badge-xs font-semibold"
+            [ngClass]="kpis.periodGrowthPct >= 0 ? 'badge-success text-white' : 'badge-error text-white'">
+            {{ kpis.periodGrowthPct >= 0 ? '▲ +' : '▼ ' }}{{ kpis.periodGrowthPct }}%
+          </span>
+        </div>
+        <div class="text-2xl font-extrabold text-secondary mt-1">
+          Rp {{ (kpis?.periodSales || 0) | number }}
+        </div>
+        <div class="text-xs text-base-content/60 mt-1 flex flex-wrap items-center justify-between gap-1">
+          <span>{{ (kpis?.periodOrders || 0) | number }} transaksi</span>
+          <span>Bulan ini: {{ formatCompactRp(kpis?.monthSales || 0) }}</span>
+        </div>
+      </div>
+    </div>
 
-          <div class="stats stats-vertical bg-base-100">
-            <div class="stat px-0">
-              <div class="stat-figure text-primary">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-1.13a4 4 0 10-4-4 4 4 0 004 4z" />
-                </svg>
-              </div>
-              <div class="stat-title">Total Customer</div>
-              <div class="stat-value text-primary text-3xl">{{ totalData | number }}</div>
+    <!-- KPI 3: Admin Gross Profit Estimate OR Operator Avg Basket + Refund -->
+    <div *ngIf="kpis?.canViewProfit; else operatorKpi" class="card bg-base-100 shadow-md border-l-4 border-success">
+      <div class="card-body p-4">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wide text-base-content/60">Est. Laba Kotor ({{ selectedDays }}H)</span>
+          <span class="badge badge-xs badge-success text-white font-semibold">
+            Margin {{ kpis?.periodMarginPct || 0 }}%
+          </span>
+        </div>
+        <div class="text-2xl font-extrabold text-success mt-1">
+          Rp {{ (kpis?.periodGrossProfit || 0) | number }}
+        </div>
+        <div class="text-xs text-base-content/60 mt-1 flex flex-wrap items-center justify-between gap-1">
+          <span>HPP: {{ formatCompactRp(kpis?.periodCogs || 0) }}</span>
+          <span *ngIf="(kpis?.periodRefunds || 0) > 0" class="text-error font-medium">
+            Refund: {{ formatCompactRp(kpis?.periodRefunds || 0) }}
+          </span>
+          <span *ngIf="(kpis?.periodRefunds || 0) <= 0">Refund: Rp 0</span>
+        </div>
+      </div>
+    </div>
+    <ng-template #operatorKpi>
+      <div class="card bg-base-100 shadow-md border-l-4 border-info">
+        <div class="card-body p-4">
+          <span class="text-xs font-semibold uppercase tracking-wide text-base-content/60">Rata-rata / Bon ({{ selectedDays }}H)</span>
+          <div class="text-2xl font-extrabold text-info mt-1">
+            Rp {{ (kpis?.periodAvgBasket || 0) | number }}
+          </div>
+          <div class="text-xs text-base-content/60 mt-1 flex items-center justify-between">
+            <span>Netto: {{ formatCompactRp(kpis?.periodNetSales || 0) }}</span>
+            <span>Refund: {{ formatCompactRp(kpis?.periodRefunds || 0) }}</span>
+          </div>
+        </div>
+      </div>
+    </ng-template>
+
+    <!-- KPI 4: Low Stock Count (click to scroll) -->
+    <button type="button" (click)="scrollToLowStock()"
+      class="card bg-base-100 shadow-md border-l-4 text-left transition-transform hover:-translate-y-0.5 cursor-pointer"
+      [ngClass]="(kpis?.lowStockCount || dataTabel.length) > 0 ? 'border-error' : 'border-success'">
+      <div class="card-body p-4">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wide text-base-content/60">Stok Menipis</span>
+          <span class="text-xs font-medium text-primary">Lihat &darr;</span>
+        </div>
+        <div class="text-2xl font-extrabold mt-1"
+          [ngClass]="(kpis?.lowStockCount || dataTabel.length) > 0 ? 'text-error' : 'text-success'">
+          {{ (kpis?.lowStockCount ?? dataTabel.length) | number }} produk
+        </div>
+        <div class="text-xs text-base-content/60 mt-1">
+          {{ (kpis?.lowStockCount || dataTabel.length) > 0 ? 'Perlu segera ditambah stoknya' : 'Semua stok dalam batas aman' }}
+        </div>
+      </div>
+    </button>
+  </div>
+
+  <!-- Row 2: Sales Performance Chart (7 / 14 / 30 Days) -->
+  <div class="card bg-base-100 shadow-md">
+    <div class="card-body p-5">
+      <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
+        <div>
+          <h2 class="card-title text-lg">Performa Penjualan ({{ selectedDays }} Hari Terakhir)</h2>
+          <p class="text-xs text-base-content/60">Arahkan kursor atau klik batang hari untuk melihat detail omzet &amp; transaksi.</p>
+        </div>
+
+        <!-- Active Day Tooltip Pill -->
+        <div *ngIf="hoveredDay" class="rounded-xl bg-base-200 px-3.5 py-2 text-xs flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span class="font-bold text-base-content">{{ hoveredDay.label }}</span>
+          <span><strong>{{ hoveredDay.orderCount }}</strong> transaksi</span>
+          <span>Omzet: <strong class="text-primary">Rp {{ hoveredDay.grossSales | number }}</strong></span>
+          <span *ngIf="hoveredDay.refundTotal > 0" class="text-error">
+            Refund: <strong>Rp {{ hoveredDay.refundTotal | number }}</strong>
+          </span>
+          <span *ngIf="hoveredDay.refundTotal > 0">
+            Bersih: <strong class="text-success">Rp {{ hoveredDay.netSales | number }}</strong>
+          </span>
+        </div>
+      </div>
+
+      <div *ngIf="loadingSummary" class="flex justify-center py-12">
+        <span class="loading loading-spinner loading-md text-primary"></span>
+      </div>
+
+      <div *ngIf="!loadingSummary && dailyTrend.length > 0" class="w-full">
+        <div class="flex gap-3 items-stretch">
+          <!-- Y-axis ticks -->
+          <div class="flex flex-col justify-between text-[11px] text-base-content/60 font-mono text-right w-16 shrink-0 h-[184px] pb-1">
+            <span>{{ formatCompactRp(maxDailyValue) }}</span>
+            <span>{{ formatCompactRp(maxDailyValue / 2) }}</span>
+            <span>Rp 0</span>
+          </div>
+
+          <!-- Bars area -->
+          <div class="flex-1 flex flex-col min-w-0">
+            <div class="relative h-[184px] flex items-end gap-1 sm:gap-2 border-b border-base-300 pt-5">
+              <!-- Guide lines -->
+              <div class="pointer-events-none absolute inset-x-0 top-5 border-t border-dashed border-base-200"></div>
+              <div class="pointer-events-none absolute inset-x-0 top-[55%] border-t border-dashed border-base-200"></div>
+
+              <button *ngFor="let pt of dailyTrend; let i = index" type="button"
+                class="group relative z-10 flex-1 flex flex-col justify-end items-center focus:outline-none cursor-pointer"
+                (mouseenter)="hoveredDay = pt"
+                (focus)="hoveredDay = pt"
+                (click)="hoveredDay = pt"
+                [attr.aria-label]="pt.label + ': Rp ' + (pt.grossSales | number) + ', ' + pt.orderCount + ' transaksi'">
+                <span *ngIf="selectedDays === 7 && pt.grossSales > 0"
+                  class="text-[10px] font-mono mb-1 whitespace-nowrap"
+                  [ngClass]="hoveredDay?.date === pt.date ? 'font-bold text-primary' : 'text-base-content/60'">
+                  {{ formatCompactRp(pt.grossSales) }}
+                </span>
+                <div class="w-full max-w-[40px] rounded-t-md transition-all duration-200"
+                  [style.height.px]="barHeightPx(pt.grossSales, 152)"
+                  [ngClass]="hoveredDay?.date === pt.date ? 'bg-primary shadow-md' : (pt.grossSales > 0 ? 'bg-primary/70 group-hover:bg-primary' : 'bg-base-300')">
+                </div>
+                <span *ngIf="pt.refundTotal > 0"
+                  class="w-2 h-2 rounded-full bg-error mt-0.5"
+                  title="Ada refund pada hari ini"></span>
+              </button>
             </div>
 
-            <div class="stat px-0">
-              <div class="stat-figure text-secondary">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
+            <!-- X-axis labels -->
+            <div class="flex gap-1 sm:gap-2 pt-1.5 h-6">
+              <div *ngFor="let pt of dailyTrend; let i = index"
+                class="flex-1 text-center text-[10px] sm:text-[11px] truncate"
+                [ngClass]="hoveredDay?.date === pt.date ? 'font-bold text-primary' : 'text-base-content/60'">
+                {{ showXLabel(i) ? pt.label : '' }}
               </div>
-              <div class="stat-title">Total Penjualan</div>
-              <div class="stat-value text-secondary text-2xl">Rp {{ totalOrder | number }}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Row 3: Top 5 Best Sellers + Peak Hours & Payment Breakdown -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- Top 5 Best Sellers -->
+    <div class="card bg-base-100 shadow-md">
+      <div class="card-body p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="card-title text-lg">Top 5 Produk Terlaris</h2>
+            <p class="text-xs text-base-content/60">{{ selectedDays }} hari terakhir</p>
+          </div>
+          <div role="group" aria-label="Urutkan produk terlaris" class="inline-flex items-center gap-0.5 border border-base-300 rounded-lg p-0.5">
+            <button type="button" class="btn btn-xs border-0 normal-case"
+              [ngClass]="topMode === 'revenue' ? 'btn-primary' : 'btn-ghost'"
+              [attr.aria-pressed]="topMode === 'revenue'"
+              (click)="topMode = 'revenue'">
+              Omzet
+            </button>
+            <button type="button" class="btn btn-xs border-0 normal-case"
+              [ngClass]="topMode === 'qty' ? 'btn-primary' : 'btn-ghost'"
+              [attr.aria-pressed]="topMode === 'qty'"
+              (click)="topMode = 'qty'">
+              Qty
+            </button>
+          </div>
+        </div>
+
+        <div *ngIf="activeTopProducts.length === 0" class="text-center py-8 text-sm text-base-content/50">
+          Belum ada penjualan dalam {{ selectedDays }} hari terakhir
+        </div>
+
+        <div *ngIf="activeTopProducts.length > 0" class="space-y-3">
+          <div *ngFor="let prod of activeTopProducts; let idx = index" class="space-y-1">
+            <div class="flex items-baseline justify-between gap-2 text-sm">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="badge badge-sm font-bold shrink-0"
+                  [ngClass]="idx === 0 ? 'badge-primary' : 'badge-ghost'">{{ idx + 1 }}</span>
+                <span class="font-medium truncate">{{ prod.brandName }} {{ prod.productDesc }}</span>
+                <span class="text-xs text-base-content/50 shrink-0">({{ prod.unitAmount }})</span>
+              </div>
+              <div class="text-right shrink-0">
+                <span *ngIf="topMode === 'revenue'" class="font-bold text-base-content">Rp {{ prod.revenue | number }}</span>
+                <span *ngIf="topMode === 'qty'" class="font-bold text-base-content">{{ prod.totalQty | number }} {{ prod.unitAmount }}</span>
+              </div>
+            </div>
+            <div class="w-full h-2 bg-base-200 rounded-full overflow-hidden">
+              <div class="h-full rounded-full transition-all duration-300"
+                [ngClass]="idx === 0 ? 'bg-primary' : 'bg-secondary/75'"
+                [style.width.%]="topProductBarPct(prod)"></div>
+            </div>
+            <div class="text-[11px] text-base-content/50 flex justify-between">
+              <span>{{ prod.totalQty | number }} {{ prod.unitAmount }} &middot; {{ prod.orderCount }} transaksi</span>
+              <span *ngIf="topMode === 'qty'">Rp {{ prod.revenue | number }}</span>
             </div>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- stock alert -->
-    <div class="card bg-base-100 shadow-md border-t-4 border-error">
+    <!-- Peak Hours + Payment Method Breakdown -->
+    <div class="flex flex-col gap-6">
+      <!-- Peak Hours -->
+      <div class="card bg-base-100 shadow-md">
+        <div class="card-body p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 class="card-title text-lg">Jam Ramai Kasir</h2>
+              <p class="text-xs text-base-content/60">Distribusi transaksi per jam ({{ selectedDays }} hari)</p>
+            </div>
+            <span *ngIf="busiestHour" class="badge badge-primary badge-outline badge-sm font-semibold">
+              Puncak {{ busiestHour.label }} ({{ busiestHour.orderCount }} bon)
+            </span>
+          </div>
+
+          <div *ngIf="maxHourlyOrders === 0" class="text-center py-6 text-sm text-base-content/50">
+            Belum ada data jam transaksi dalam {{ selectedDays }} hari terakhir
+          </div>
+
+          <div *ngIf="maxHourlyOrders > 0" class="pt-2">
+            <div class="flex items-end gap-1 h-[108px] border-b border-base-300">
+              <div *ngFor="let hr of peakHours"
+                class="flex-1 flex flex-col justify-end items-center"
+                [title]="hr.label + ' — ' + hr.orderCount + ' transaksi (Rp ' + (hr.totalSales | number) + ')'">
+                <div class="w-full max-w-[20px] rounded-t transition-all"
+                  [style.height.px]="hourBarHeightPx(hr.orderCount, 96)"
+                  [ngClass]="busiestHour?.hour === hr.hour ? 'bg-primary' : (hr.orderCount > 0 ? 'bg-secondary/70' : 'bg-base-300')">
+                </div>
+              </div>
+            </div>
+            <div class="flex gap-1 pt-1">
+              <div *ngFor="let hr of peakHours; let i = index"
+                class="flex-1 text-center text-[10px] text-base-content/60 font-mono">
+                {{ i % 2 === 0 ? hr.hour : '' }}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Payment Method Breakdown -->
+      <div class="card bg-base-100 shadow-md">
+        <div class="card-body p-5">
+          <h2 class="card-title text-lg mb-2">Metode Pembayaran ({{ selectedDays }} Hari)</h2>
+
+          <div *ngIf="paymentBreakdown.length === 0" class="text-center py-4 text-sm text-base-content/50">
+            Belum ada transaksi dalam {{ selectedDays }} hari terakhir
+          </div>
+
+          <ng-container *ngIf="paymentBreakdown.length > 0">
+            <!-- Stacked bar -->
+            <div class="w-full h-3 rounded-full overflow-hidden flex bg-base-200 mb-3">
+              <div *ngFor="let pm of paymentBreakdown"
+                [class]="paymentColorClass(pm.method)"
+                [style.width.%]="pm.sharePct"
+                [title]="pm.method + ': ' + pm.sharePct + '%'">
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div *ngFor="let pm of paymentBreakdown" class="rounded-lg bg-base-200/70 p-2.5">
+                <div class="flex items-center gap-1.5 text-xs font-semibold">
+                  <span class="w-2.5 h-2.5 rounded-full" [class]="paymentColorClass(pm.method)"></span>
+                  <span>{{ pm.method }}</span>
+                  <span class="ml-auto text-base-content/60">{{ pm.sharePct }}%</span>
+                </div>
+                <div class="text-sm font-bold text-base-content mt-1">Rp {{ pm.totalAmount | number }}</div>
+                <div class="text-[11px] text-base-content/60">{{ pm.orderCount }} transaksi</div>
+              </div>
+            </div>
+          </ng-container>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Row 4: Recent Orders + Low Stock Alerts -->
+  <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+    <!-- Recent 5 Orders -->
+    <div class="card bg-base-100 shadow-md xl:col-span-5">
       <div class="card-body p-5">
-        <h2 class="card-title text-lg">
-          <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-error" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-          Stok Menipis
-        </h2>
-        <p class="text-sm text-base-content/60 -mt-1">Produk yang perlu segera ditambah stoknya</p>
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="card-title text-lg">5 Transaksi Terbaru</h2>
+            <p class="text-xs text-base-content/60">Klik transaksi untuk melihat detail bon</p>
+          </div>
+          <button *ngIf="canViewOrders" type="button" class="btn btn-xs btn-ghost text-primary normal-case"
+            (click)="goTo('order')">
+            Semua &rarr;
+          </button>
+        </div>
+
+        <div *ngIf="recentOrders.length === 0" class="text-center py-8 text-sm text-base-content/50">
+          Belum ada transaksi
+        </div>
+
+        <div *ngIf="recentOrders.length > 0" class="divide-y divide-base-200">
+          <button *ngFor="let ord of recentOrders" type="button"
+            (click)="openOrder(ord.salesHeaderCode)"
+            class="w-full py-2.5 px-2 -mx-2 rounded-lg flex items-center justify-between gap-2 text-left hover:bg-base-200/60 transition-colors">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="font-mono text-xs font-bold text-base-content">{{ ord.salesHeaderCode }}</span>
+                <span class="badge badge-xs"
+                  [ngClass]="{
+                    'badge-ghost': !ord.paymentMethod || ord.paymentMethod === 'TUNAI',
+                    'badge-info text-white': ord.paymentMethod === 'QRIS',
+                    'badge-secondary text-white': ord.paymentMethod === 'TRANSFER'
+                  }">{{ ord.paymentMethod || 'TUNAI' }}</span>
+              </div>
+              <div class="text-xs text-base-content/60 truncate mt-0.5">
+                {{ ord.customerName || 'Umum' }} &middot; {{ ord.orderDate | date:'dd MMM HH:mm' }}
+              </div>
+            </div>
+            <span class="font-bold text-sm text-primary shrink-0">Rp {{ ord.grandTotal | number }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Low Stock Alerts (click-to-restock) -->
+    <div id="low-stock-section" class="card bg-base-100 shadow-md border-t-4 border-error xl:col-span-7">
+      <div class="card-body p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="card-title text-lg">
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-error" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              Stok Menipis
+            </h2>
+            <p class="text-xs text-base-content/60">Produk yang perlu segera ditambah stoknya — klik untuk langsung restock</p>
+          </div>
+        </div>
 
         <div class="overflow-x-auto mt-2">
           <table mat-table [dataSource]="dataSource" matSort multiTemplateDataRows class="w-full">
             <ng-container matColumnDef="product_code">
-              <th *matHeaderCellDef mat-sort-header>Kode</th>
-              <td mat-cell *matCellDef="let element">{{ element.product_code }}</td>
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Kode</th>
+              <td mat-cell *matCellDef="let element" class="font-mono text-xs">{{ element.product_code }}</td>
             </ng-container>
             <ng-container matColumnDef="brand_name">
-              <th *matHeaderCellDef mat-sort-header>Brand</th>
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Brand</th>
               <td mat-cell *matCellDef="let element">{{ element.brand_name }}</td>
             </ng-container>
             <ng-container matColumnDef="product_desc">
-              <th *matHeaderCellDef mat-sort-header>Deskripsi Produk</th>
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Deskripsi Produk</th>
               <td mat-cell *matCellDef="let element">{{ element.product_desc }}</td>
             </ng-container>
             <ng-container matColumnDef="packing">
-              <th *matHeaderCellDef mat-sort-header>Packing</th>
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Packing</th>
               <td mat-cell *matCellDef="let element">{{ element.packing }}</td>
             </ng-container>
             <ng-container matColumnDef="stock">
-              <th *matHeaderCellDef mat-sort-header>Stok</th>
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Stok</th>
               <td mat-cell *matCellDef="let element">
                 <span class="badge badge-error badge-outline font-semibold">{{ element.stock | number }}</span>
               </td>
             </ng-container>
+            <ng-container matColumnDef="actn">
+              <th mat-header-cell *matHeaderCellDef></th>
+              <td mat-cell *matCellDef="let element" class="text-right">
+                <button *ngIf="canInputStock" type="button" class="btn btn-xs btn-outline btn-primary normal-case"
+                  (click)="$event.stopPropagation(); restockProduct(element.product_code)">
+                  Restock
+                </button>
+              </td>
+            </ng-container>
 
-            <tr mat-header-row *matHeaderRowDef="displayedColumns" class="bg-base-200 h-12"></tr>
-            <tr mat-row *matRowDef="let row; columns: displayedColumns" class="hover:bg-base-200/60 transition-colors"></tr>
+            <tr mat-header-row *matHeaderRowDef="displayedColumns" class="bg-base-200 h-11"></tr>
+            <tr mat-row *matRowDef="let row; columns: displayedColumns"
+              (click)="restockProduct(row.product_code)"
+              class="hover:bg-base-200/60 cursor-pointer transition-colors"></tr>
           </table>
 
           <div *ngIf="dataSource.filteredData.length == 0" class="text-center py-8 text-base-content/50">
