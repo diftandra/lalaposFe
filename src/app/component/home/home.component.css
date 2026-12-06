@@ -12,3 +12,9 @@ td {
   color: #333333;
   font-size: 13px;
 }
+
+.held-orders-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 0.75rem;
+}

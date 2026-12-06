@@ -2,6 +2,7 @@ import { DatePipe } from '@angular/common';
 import { HttpClient, HttpEventType } from '@angular/common/http';
 import { AfterViewInit, Component, ElementRef, ViewChild } from '@angular/core';
 import { FormControl, FormGroup, Validators } from '@angular/forms';
+import { MatAutocompleteTrigger } from '@angular/material/autocomplete';
 import { MatDialog } from '@angular/material/dialog';
 import { MatPaginator } from '@angular/material/paginator';
 import { MatSort } from '@angular/material/sort';
@@ -26,14 +27,18 @@ import { LabelPrintDialogComponent } from '../label-print-dialog/label-print-dia
 })
 export class DetailStcokBarangComponent implements AfterViewInit {
   titel = "Input"
-  displayedColumns = ['merk', 'deskripsi', 'stock', 'packingName', 'hargaBeli', 'supplier', 'actn']
-  data: Stock = { dateTime: new Date(), deskripsi: '', detailStock: [{ packing: '', sellPrice: undefined, stock: undefined, totalPerPacking: 1 }], merk: '', supplier: '' }
+  displayedColumns = ['merk', 'deskripsi', 'stock', 'packingName', 'hargaBeli', 'supplier', 'purchaseStatus', 'actn']
+  data: Stock = { dateTime: new Date(), deskripsi: '', detailStock: [{ packing: '', sellPrice: undefined, stock: undefined, totalPerPacking: 1 }], merk: '', supplier: '', purchaseStatus: 'LUNAS' }
   dataTable: Stock[] = [];
   dataSource = new MatTableDataSource(this.dataTable)
   @ViewChild(MatPaginator) paginator: MatPaginator | any;
   @ViewChild(MatSort) sort: MatSort | any;
 
-  listForm = ['merk', 'deskripsi', 'dateTime', 'minimalStock', 'unit', 'hargaBeli', 'supplier', 'notes']
+  listForm = ['merk', 'deskripsi', 'dateTime', 'minimalStock', 'unit', 'hargaBeli', 'supplier', 'purchaseStatus', 'notes']
+  listPurchaseStatus = [
+    { value: 'LUNAS', label: 'Lunas' },
+    { value: 'TERHUTANG', label: 'Terhutang' }
+  ];
   listUnit: Master[] = [];
   listSupplier: Supplier[] = [];
   disabelBtn: boolean = false;
@@ -48,6 +53,7 @@ export class DetailStcokBarangComponent implements AfterViewInit {
       unit: new FormControl(this.data.unit),
       hargaBeli: new FormControl(this.data.hargaBeli, Validators.required),
       supplier: new FormControl(this.data.supplier, Validators.required),
+      purchaseStatus: new FormControl('LUNAS', Validators.required),
       notes: new FormControl(this.data.notes),
 
     }
@@ -56,8 +62,12 @@ export class DetailStcokBarangComponent implements AfterViewInit {
   listBrand: Brand[] = [];
   filterBrand: Observable<Brand[]> | undefined
   listProduct: StockBeGet[] = [];
-  filterProduct: Observable<StockBeGet[]> | undefined
+  filterProduct: StockBeGet[] = [];
   id: string | undefined;
+  /** True when restocking an existing product in Input mode (user enters only incoming qty). */
+  isExistingProduct: boolean = false;
+  /** Current DB stock per packing level (0..3) when isExistingProduct is true. */
+  existingStockByLevel: number[] = [];
   inputMerk = new Subject();
   uploadCsv: boolean = false;
   uploadManual: boolean = false;
@@ -70,6 +80,8 @@ export class DetailStcokBarangComponent implements AfterViewInit {
   /** Unknown barcode scanned before the product is chosen; re-applied when the packing rows are rebuilt. */
   private pendingBarcode: string | undefined;
   @ViewChild('scanInput') scanInput: ElementRef<HTMLInputElement> | undefined;
+  @ViewChild('merkInput') merkInput: ElementRef<HTMLInputElement> | undefined;
+  @ViewChild('descTrigger') descTrigger: MatAutocompleteTrigger | undefined;
 
   constructor(private datepipe: DatePipe, private httpS: HttpClient, private readCsvS: ReadCsvService, private rest: RestService, private matDialog: MatDialog, private router: Router, private activeRoute: ActivatedRoute, private barcode: BarcodeService) {
     this.inputMerk.pipe(debounceTime(700), distinctUntilChanged())
@@ -87,16 +99,47 @@ export class DetailStcokBarangComponent implements AfterViewInit {
       startWith(''),
       map(value => this._filterBrand(value || '')),
     );
-    this.filterProduct = this.formGroup.get('deskripsi')?.valueChanges.pipe(
-      startWith(''),
-      map(value => this._filterProduct(value || '')),
-    );
     this.formGroup.get('deskripsi')?.valueChanges.subscribe(event => {
+      this.filterProduct = this._filterProduct(event || '');
+      if (this.id || this.formGroup.get('deskripsi')?.disabled) {
+        return;
+      }
       let produk = this.listProduct.find(f => f.productDesc == event);
-      this.data.detailStock = this.toDetailStock(produk);
-      this.applyPendingBarcode();
-      this.formGroup.get('unit')?.setValue(produk?.packing);
-      // this.data.detailStock.push
+      if (produk) {
+        this.isExistingProduct = true;
+        this.existingStockByLevel = [
+          Number(produk.stock || 0),
+          Number(produk.stock2 || 0),
+          Number(produk.stock3 || 0),
+          Number(produk.stock4 || 0),
+        ];
+        this.data.detailStock = this.toDetailStock(produk, true);
+        this.applyPendingBarcode();
+        this.formGroup.get('unit')?.setValue(produk.packing);
+        if (produk.minStock != null) {
+          this.formGroup.get('minimalStock')?.setValue(produk.minStock);
+        }
+        if (produk.basePrice != null) {
+          this.formGroup.get('hargaBeli')?.setValue(produk.basePrice);
+        }
+        const matchedSup = this.listSupplier.find(
+          s => s.supplierCode === produk!.supplierCode
+            || s.supplierName === produk!.supplier
+            || s.supplierName === produk!.supplierCode
+        );
+        if (matchedSup) {
+          this.formGroup.get('supplier')?.setValue(matchedSup.supplierCode);
+        }
+        if (produk.notes != null) {
+          this.formGroup.get('notes')?.setValue(produk.notes);
+        }
+      } else {
+        this.isExistingProduct = false;
+        this.existingStockByLevel = [];
+        this.data.detailStock = this.toDetailStock(undefined, false);
+        this.applyPendingBarcode();
+        this.formGroup.get('unit')?.setValue(undefined);
+      }
     })
     this.activeRoute.params.subscribe(event => {
 
@@ -115,24 +158,147 @@ export class DetailStcokBarangComponent implements AfterViewInit {
 
   }
   ngAfterViewInit(): void {
-    setTimeout(() => this.scanInput?.nativeElement.focus());
+    setTimeout(() => this.focusMerk());
   }
-  /** Packing rows (with barcodes) of an existing product; one empty row when there is none. */
-  private toDetailStock(p?: StockBeGet): StockDetail[] {
+  focusMerk() {
+    if (!this.id && !this.uploadCsv && !this.formGroup.get('merkName')?.disabled) {
+      this.merkInput?.nativeElement.focus();
+    }
+  }
+  /** Packing rows (with barcodes) of an existing product; clears stock when additive=true so user types incoming qty only. */
+  private toDetailStock(p?: StockBeGet, additive: boolean = false): StockDetail[] {
     if (!p?.packing) {
       return [{ packing: '', sellPrice: undefined, stock: undefined, totalPerPacking: 1 }];
     }
-    const rows: StockDetail[] = [{ packing: p.packing, packingCode: p.packingCode1, sellPrice: p.sellPrice, stock: p.stock, totalPerPacking: p.totalPerPacking, barcode: p.barcode }];
+    const rows: StockDetail[] = [{ packing: p.packing, packingCode: p.packingCode1, sellPrice: p.sellPrice, stock: additive ? undefined : p.stock, totalPerPacking: p.totalPerPacking, barcode: p.barcode }];
     if (p.packing2) {
-      rows.push({ packing: p.packing2, packingCode: p.packingCode2, sellPrice: p.sellPrice2, stock: p.stock2, totalPerPacking: p.totalPerPacking2, barcode: p.barcode2 });
+      rows.push({ packing: p.packing2, packingCode: p.packingCode2, sellPrice: p.sellPrice2, stock: additive ? undefined : p.stock2, totalPerPacking: p.totalPerPacking2, barcode: p.barcode2 });
     }
     if (p.packing3) {
-      rows.push({ packing: p.packing3, packingCode: p.packingCode3, sellPrice: p.sellPrice3, stock: p.stock3, totalPerPacking: p.totalPerPacking3, barcode: p.barcode3 });
+      rows.push({ packing: p.packing3, packingCode: p.packingCode3, sellPrice: p.sellPrice3, stock: additive ? undefined : p.stock3, totalPerPacking: p.totalPerPacking3, barcode: p.barcode3 });
     }
     if (p.packing4) {
-      rows.push({ packing: p.packing4, packingCode: p.packingCode4, sellPrice: p.sellPrice4, stock: p.stock4, totalPerPacking: p.totalPerPacking4, barcode: p.barcode4 });
+      rows.push({ packing: p.packing4, packingCode: p.packingCode4, sellPrice: p.sellPrice4, stock: additive ? undefined : p.stock4, totalPerPacking: p.totalPerPacking4, barcode: p.barcode4 });
     }
     return rows;
+  }
+
+  existingStockAt(idx: number): number {
+    return Number(this.existingStockByLevel[idx] || 0);
+  }
+
+  addedStockAt(idx: number): number {
+    const val = Number(this.data.detailStock[idx]?.stock || 0);
+    return Number.isFinite(val) && val > 0 ? val : 0;
+  }
+
+  projectedTotalAt(idx: number): number {
+    const totalBase = this.existingStockAt(0) + this.addedStockAt(0);
+    if (idx === 0) {
+      return totalBase;
+    }
+    let val = totalBase;
+    for (let i = 1; i <= idx; i++) {
+      const tpp = Number(this.data.detailStock[i]?.totalPerPacking || 0);
+      if (tpp <= 0) {
+        return this.existingStockAt(idx) + this.addedStockAt(idx);
+      }
+      val = val / tpp;
+    }
+    return Math.round(val * 100) / 100;
+  }
+
+  hasValidStockInput(): boolean {
+    const firstStock = Number(this.data.detailStock[0]?.stock);
+    if (Number.isNaN(firstStock) || (this.id ? firstStock < 0 : firstStock <= 0)) {
+      return false;
+    }
+    return !!this.data.detailStock[0]?.packing && Number(this.data.detailStock[0]?.sellPrice) > 0;
+  }
+
+  /** Effective buying price for packing level idx (basePrice scaled by totalPerPacking for levels 2..4). */
+  effectiveBasePriceAt(idx: number): number {
+    const rawBase = this.formGroup.get('hargaBeli')?.value;
+    const base = Number(rawBase);
+    if (rawBase === null || rawBase === undefined || rawBase === '' || Number.isNaN(base)) {
+      return NaN;
+    }
+    if (idx === 0) {
+      return base;
+    }
+    let cost = base;
+    for (let i = 1; i <= idx; i++) {
+      const tpp = Number(this.data.detailStock[i]?.totalPerPacking || 0);
+      if (tpp > 0) {
+        cost = cost * tpp;
+      }
+    }
+    return Math.round(cost * 100) / 100;
+  }
+
+  /** Returns an Indonesian error message if sellPrice <= effective buying price for packing row idx. */
+  sellPriceErrorAt(idx: number): string | null {
+    const detail = this.data.detailStock[idx];
+    if (!detail) {
+      return null;
+    }
+    const rawSell = detail.sellPrice as any;
+    const rawBase = this.formGroup.get('hargaBeli')?.value;
+    if (rawBase === null || rawBase === undefined || rawBase === '' || rawSell === null || rawSell === undefined || rawSell === '') {
+      return null;
+    }
+    // Skip empty extra rows that have neither packing nor sellPrice entered yet
+    if (idx > 0 && !detail.packing && Number(rawSell) === 0) {
+      return null;
+    }
+    const sell = Number(rawSell);
+    const cost = this.effectiveBasePriceAt(idx);
+    if (Number.isNaN(sell) || Number.isNaN(cost)) {
+      return null;
+    }
+    if (sell <= cost) {
+      const costStr = 'Rp ' + cost.toLocaleString('id-ID');
+      if (idx === 0) {
+        return `Harga jual harus lebih besar dari harga beli (${costStr}).`;
+      }
+      const unitLabel = detail.packing || `Unit #${idx + 1}`;
+      return `Harga jual ${unitLabel} harus lebih besar dari harga beli per unit (${costStr}).`;
+    }
+    return null;
+  }
+
+  hasInvalidSellPrice(): boolean {
+    return this.data.detailStock.some((_, idx) => this.sellPriceErrorAt(idx) !== null);
+  }
+
+  firstSellPriceError(): string | null {
+    for (let i = 0; i < this.data.detailStock.length; i++) {
+      const err = this.sellPriceErrorAt(i);
+      if (err) {
+        return err;
+      }
+    }
+    return null;
+  }
+
+  stagedAddedStock(element: Stock): number {
+    const lastIdx = (element.detailStock?.length || 1) - 1;
+    return Number(element.detailStock?.[lastIdx]?.stock || 0);
+  }
+
+  stagedProjectedTotal(element: Stock): number {
+    const lastIdx = (element.detailStock?.length || 1) - 1;
+    const baseExisting = Number(element.existingStockByLevel?.[0] || 0);
+    const baseAdded = Number(element.detailStock?.[0]?.stock || 0);
+    let val = baseExisting + baseAdded;
+    for (let i = 1; i <= lastIdx; i++) {
+      const tpp = Number(element.detailStock?.[i]?.totalPerPacking || 0);
+      if (tpp <= 0) {
+        return Number(element.existingStockByLevel?.[lastIdx] || 0) + this.stagedAddedStock(element);
+      }
+      val = val / tpp;
+    }
+    return Math.round(val * 100) / 100;
   }
   /** Puts a scanned-but-unknown barcode on the first packing row that has none. */
   private applyPendingBarcode() {
@@ -202,10 +368,11 @@ export class DetailStcokBarangComponent implements AfterViewInit {
     this.formGroup.get('merk')?.setValue(p.productBrandCode);
     this.rest.getProductByBrand(p.productBrandCode).subscribe(event => {
       if (event.type == HttpEventType.Response && event.body && event.ok) {
-        this.listProduct = Object(event.body)['output_schema'];
+        this.listProduct = Object(event.body)['output_schema'] || [];
+        this.filterProduct = this._filterProduct(p.productDesc || '');
         // Triggers the deskripsi handler, which fills the packing rows.
         this.formGroup.get('deskripsi')?.setValue(p.productDesc);
-        this.scanFeedback('success', 'Produk ditemukan: ' + name + ' (' + packing + '). Ubah stok, lalu Simpan.');
+        this.scanFeedback('success', 'Produk ditemukan: ' + name + ' (' + packing + ') · Stok saat ini: ' + Number(p.stock || 0) + '. Masukkan qty masuk baru, lalu Simpan.');
       }
     });
   }
@@ -296,15 +463,11 @@ export class DetailStcokBarangComponent implements AfterViewInit {
       this.formGroup.get('unit')?.setValue(value);
   }
   setMinimalStock(value: number, idx: number) {
-    // if (idx == 0)
-    //   this.formGroup.get('minimalStock')?.setValue(value);
     if (idx == 0 && this.data.detailStock.length > 1) {
       for (let i = 1; i < this.data.detailStock.length; i++) {
-        try {
-          this.data.detailStock[i].stock = this.data.detailStock[i - 1].stock! / this.data.detailStock[i].totalPerPacking!
-        } catch (error) {
-        }
-
+        const prev = Number(this.data.detailStock[i - 1].stock || 0);
+        const tpp = Number(this.data.detailStock[i].totalPerPacking || 0);
+        this.data.detailStock[i].stock = tpp > 0 ? Math.round((prev / tpp) * 100) / 100 : 0;
       }
     }
   }
@@ -331,10 +494,9 @@ export class DetailStcokBarangComponent implements AfterViewInit {
 
   calStock(value: any, idx: number) {
     if (idx > 0 && this.data.detailStock[0].stock) {
-      let data: string = (<HTMLInputElement>value.target).value;
-      // let idx2: number = this.data.detailStock.length - 2;
-      this.data.detailStock[idx].stock = this.data.detailStock[idx - 1].stock! / parseInt(data);
-      // console.log(data, idx2, this.data.detailStock)
+      const tpp = Number((<HTMLInputElement>value.target).value);
+      const prev = Number(this.data.detailStock[idx - 1].stock || 0);
+      this.data.detailStock[idx].stock = tpp > 0 ? Math.round((prev / tpp) * 100) / 100 : 0;
     }
   }
 
@@ -342,25 +504,51 @@ export class DetailStcokBarangComponent implements AfterViewInit {
     this.data.detailStock.push({ packing: '', sellPrice: undefined, stock: undefined, totalPerPacking: undefined })
   }
   simpan() {
-
+    const priceError = this.firstSellPriceError();
+    if (priceError) {
+      this.matDialog.open(DialogComponent, {
+        width: '380px',
+        data: { question: priceError, yesStr: 'Ok' }
+      });
+      return;
+    }
     let temp: any = this.data;
+    const raw = this.formGroup.getRawValue();
     this.listForm.forEach(element => {
-      if (this.formGroup.get(element)?.value != null)
-        temp[element] = this.formGroup.get(element)?.value!;
-    })
-    temp['merkName'] = this.formGroup.get('merkName')?.value
+      if (raw[element] != null) {
+        temp[element] = raw[element];
+      } else if (element === 'notes' || element === 'minimalStock') {
+        temp[element] = raw[element];
+      }
+    });
+    if (!temp['dateTime']) {
+      temp['dateTime'] = new Date();
+    }
+    temp['merkName'] = raw['merkName'];
+    temp['purchaseStatus'] = raw['purchaseStatus'] || 'LUNAS';
+    temp['isExistingProduct'] = this.isExistingProduct && !this.id;
+    temp['existingStockByLevel'] = [...this.existingStockByLevel];
     this.dataTable.push(JSON.parse(JSON.stringify(temp)));
     this.pendingBarcode = undefined;
     this.scanMessage = undefined;
-    this.data = { dateTime: new Date(), deskripsi: '', detailStock: [{ packing: '', sellPrice: undefined, stock: undefined, totalPerPacking: 1 }], merk: '' }
-    this.formGroup.reset();
-    this.formGroup.get('dateTime')?.setValue(new Date());
-    this.dataSource = new MatTableDataSource(this.dataTable)
+    this.isExistingProduct = false;
+    this.existingStockByLevel = [];
+    this.listProduct = [];
+    this.filterProduct = [];
+    this.data = { dateTime: new Date(), deskripsi: '', detailStock: [{ packing: '', sellPrice: undefined, stock: undefined, totalPerPacking: 1 }], merk: '', purchaseStatus: 'LUNAS' };
+    this.formGroup.reset({}, { emitEvent: false });
+    this.formGroup.get('dateTime')?.setValue(new Date(), { emitEvent: false });
+    this.formGroup.get('purchaseStatus')?.setValue('LUNAS', { emitEvent: false });
+    if (!this.id) {
+      this.formGroup.get('merkName')?.enable({ emitEvent: false });
+      this.formGroup.get('deskripsi')?.enable({ emitEvent: false });
+      this.formGroup.get('merkName')?.setValue('');
+    }
+    this.dataSource = new MatTableDataSource(this.dataTable);
     this.dataSource.paginator = this.paginator;
     this.dataSource.sort = this.sort;
     this.uploadManual = true;
-    // this.formGroup.get('merkName')?.enable()
-    // this.formGroup.get('deskripsi')?.ena;
+    setTimeout(() => this.focusMerk());
   }
   uploadFile(event: any) {
     const file: File = event.target.files[0];
@@ -397,30 +585,63 @@ export class DetailStcokBarangComponent implements AfterViewInit {
     this.rest.getProductByProductId(code).subscribe(event => {
       if (event.type == HttpEventType.Response && event.body && event.ok) {
         let data: StockBeGet = Object(event.body)['data'];
-        this.formGroup.get('merkName')?.setValue(data.productBrand);
-        this.formGroup.get('merk')?.setValue(data.productBrandCode);
-        this.formGroup.get('deskripsi')?.setValue(data.productDesc);
-        this.formGroup.get('dateTime')?.setValue(new Date());
-        this.formGroup.get('minimalStock')?.setValue(data.minStock);
-        this.formGroup.get('unit')?.setValue(data.packing);
-        this.formGroup.get('hargaBeli')?.setValue(data.basePrice);
-        this.formGroup.get('supplier')?.setValue(data.supplierCode);
-        this.formGroup.get('notes')?.setValue(data.notes);
+        this.formGroup.get('merkName')?.disable({ emitEvent: false });
+        this.formGroup.get('deskripsi')?.disable({ emitEvent: false });
 
-        this.formGroup.get('merkName')?.disable();
-        this.formGroup.get('deskripsi')?.disable()
+        this.formGroup.get('merkName')?.setValue(data.productBrand, { emitEvent: false });
+        this.formGroup.get('merk')?.setValue(data.productBrandCode, { emitEvent: false });
+        this.formGroup.get('deskripsi')?.setValue(data.productDesc, { emitEvent: false });
+        this.formGroup.get('dateTime')?.setValue(new Date(), { emitEvent: false });
+        this.formGroup.get('minimalStock')?.setValue(data.minStock, { emitEvent: false });
+        this.formGroup.get('unit')?.setValue(data.packing, { emitEvent: false });
+        this.formGroup.get('hargaBeli')?.setValue(data.basePrice, { emitEvent: false });
+        this.formGroup.get('supplier')?.setValue(data.supplierCode, { emitEvent: false });
+        this.formGroup.get('purchaseStatus')?.setValue((data.purchaseStatus || 'LUNAS').toUpperCase(), { emitEvent: false });
+        this.formGroup.get('notes')?.setValue(data.notes, { emitEvent: false });
 
-        this.data.detailStock = this.toDetailStock(data);
+        this.isExistingProduct = false;
+        this.existingStockByLevel = [];
+        this.data.detailStock = this.toDetailStock(data, false);
       }
 
 
     })
   }
+  onBrandSelected(brandName: string) {
+    const matched = this.listBrand.find(f => (f.brandName ?? '').toLowerCase() === (brandName ?? '').toLowerCase());
+    if (matched?.brandCode) {
+      this.getProductByBrand(matched.brandCode);
+    }
+  }
+  openDescPanel() {
+    this.filterProduct = this._filterProduct(this.formGroup.get('deskripsi')?.value || '');
+    if (this.descTrigger && !this.descTrigger.panelOpen && this.filterProduct.length > 0) {
+      this.descTrigger.openPanel();
+    }
+  }
+  toggleDescPanel(event: Event) {
+    event.stopPropagation();
+    this.filterProduct = this._filterProduct(this.formGroup.get('deskripsi')?.value || '');
+    if (!this.descTrigger) {
+      return;
+    }
+    if (this.descTrigger.panelOpen) {
+      this.descTrigger.closePanel();
+    } else {
+      this.descTrigger.openPanel();
+    }
+  }
   getProductByBrand(brand: string) {
+    if (!brand) {
+      return;
+    }
     this.formGroup.get('merk')?.setValue(brand);
+    this.listProduct = [];
+    this.filterProduct = [];
     this.rest.getProductByBrand(brand).subscribe(event => {
       if (event.type == HttpEventType.Response && event.body && event.ok) {
-        this.listProduct = Object(event.body)['output_schema'];
+        this.listProduct = Object(event.body)['output_schema'] || [];
+        this.filterProduct = this._filterProduct(this.formGroup.get('deskripsi')?.value || '');
       }
     })
   }
@@ -467,7 +688,9 @@ export class DetailStcokBarangComponent implements AfterViewInit {
         basePrice: element.hargaBeli,
         minStock: element.minimalStock,
         supplier: element.supplier ? element.supplier : '',
-        notes: element.notes
+        notes: element.notes,
+        isAddition: !!element.isExistingProduct,
+        purchaseStatus: element.purchaseStatus || 'LUNAS'
       })
     })
 
@@ -527,24 +750,55 @@ export class DetailStcokBarangComponent implements AfterViewInit {
 
   edit(merkId: string, desc: string) {
     let temp: any = this.dataTable.find(f => f.merk == merkId && f.deskripsi == desc);
+    if (!temp) {
+      return;
+    }
+
+    this.formGroup.get('merkName')?.disable({ emitEvent: false });
+    this.formGroup.get('deskripsi')?.disable({ emitEvent: false });
 
     this.listForm.forEach(element => {
-      this.formGroup.get(element)?.setValue(temp[element])
-    })
-    this.formGroup.get('merkName')?.setValue(temp['merkName'])
+      this.formGroup.get(element)?.setValue(temp[element], { emitEvent: false });
+    });
+    if (!temp['purchaseStatus']) {
+      this.formGroup.get('purchaseStatus')?.setValue('LUNAS', { emitEvent: false });
+    }
+    this.formGroup.get('merkName')?.setValue(temp['merkName'], { emitEvent: false });
+    this.formGroup.get('dateTime')?.setValue(temp['dateTime'] ? new Date(temp['dateTime']) : new Date(), { emitEvent: false });
 
-    this.data = { dateTime: new Date(), deskripsi: temp['deskripsi'], detailStock: temp['detailStock'], merk: temp['merk'] }
-    this.formGroup.get('dateTime')?.setValue(new Date());
+    this.isExistingProduct = !!temp['isExistingProduct'];
+    this.existingStockByLevel = Array.isArray(temp['existingStockByLevel']) ? [...temp['existingStockByLevel']] : [];
+    const clonedDetails: StockDetail[] = Array.isArray(temp['detailStock']) && temp['detailStock'].length > 0
+      ? JSON.parse(JSON.stringify(temp['detailStock']))
+      : [{ packing: '', sellPrice: undefined, stock: undefined, totalPerPacking: 1 }];
+    this.data = {
+      dateTime: temp['dateTime'] ? new Date(temp['dateTime']) : new Date(),
+      deskripsi: temp['deskripsi'],
+      detailStock: clonedDetails,
+      merk: temp['merk'],
+      merkName: temp['merkName'],
+      minimalStock: temp['minimalStock'],
+      unit: temp['unit'],
+      hargaBeli: temp['hargaBeli'],
+      supplier: temp['supplier'],
+      purchaseStatus: temp['purchaseStatus'] || 'LUNAS',
+      notes: temp['notes'],
+      isExistingProduct: this.isExistingProduct,
+      existingStockByLevel: [...this.existingStockByLevel]
+    };
     this.delete(merkId, desc);
-    this.formGroup.get('merkName')?.disable()
-    this.formGroup.get('deskripsi')?.disable();
-
   }
   delete(merkId: string, desc: string) {
     let idx = this.dataTable.findIndex(f => f.merk == merkId && f.deskripsi == desc);
-    console.log(merkId, desc, idx)
+    if (idx < 0) {
+      return;
+    }
     this.dataTable.splice(idx, 1);
     this.dataSource = new MatTableDataSource(this.dataTable);
     this.dataSource.paginator = this.paginator;
+    this.dataSource.sort = this.sort;
+    if (!this.uploadCsv && this.dataTable.length === 0) {
+      this.uploadManual = false;
+    }
   }
 }

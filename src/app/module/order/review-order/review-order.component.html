@@ -3,8 +3,8 @@
 
     <!-- order summary -->
     <div class="card bg-base-100 shadow-md mb-5">
-        <div class="card-body p-5">
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div class="card-body p-5 space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
                 <div>
                     <p class="text-xs uppercase tracking-wide text-base-content/50">Order Id</p>
                     <p class="font-semibold text-base-content">{{ header.sales_header_code }}</p>
@@ -19,17 +19,83 @@
                 </div>
                 <div>
                     <p class="text-xs uppercase tracking-wide text-base-content/50">Metode</p>
-                    <span class="badge badge-sm mt-1 font-medium"
+                    <span class="badge badge-sm mt-1 font-medium whitespace-nowrap"
                         [ngClass]="{
+                            'badge-accent text-white': header.payment_method && header.payment_method.includes('+'),
                             'badge-ghost': !header.payment_method || header.payment_method === 'TUNAI',
                             'badge-info text-white': header.payment_method === 'QRIS',
                             'badge-secondary text-white': header.payment_method === 'TRANSFER'
                         }">{{ header.payment_method || 'TUNAI' }}</span>
                 </div>
                 <div>
+                    <p class="text-xs uppercase tracking-wide text-base-content/50">Status Pembayaran</p>
+                    <span class="badge badge-sm mt-1 font-semibold"
+                        [ngClass]="isPartial ? 'badge-warning' : 'badge-success text-white'">
+                        {{ isPartial ? 'SEBAGIAN' : 'LUNAS' }}
+                    </span>
+                </div>
+                <div>
                     <p class="text-xs uppercase tracking-wide text-base-content/50">Total</p>
                     <p class="font-bold text-primary text-lg">Rp {{ header.total | number }}</p>
                 </div>
+            </div>
+
+            <!-- Payment summary strip -->
+            <div class="pt-3 border-t border-base-200 flex flex-wrap items-center justify-between gap-4">
+                <div class="flex flex-wrap items-center gap-6 text-sm">
+                    <div>
+                        <span class="text-base-content/60">Sudah Dibayar: </span>
+                        <strong class="text-base-content">Rp {{ (header.payment || 0) | number }}</strong>
+                    </div>
+                    <div *ngIf="isPartial">
+                        <span class="text-base-content/60">Sisa Tagihan: </span>
+                        <strong class="text-warning-content bg-warning/20 px-2 py-0.5 rounded-md">Rp {{ (header.remaining_amount || 0) | number }}</strong>
+                    </div>
+                    <div *ngIf="!isPartial && (header.change || 0) > 0">
+                        <span class="text-base-content/60">Kembalian: </span>
+                        <strong class="text-success">Rp {{ (header.change || 0) | number }}</strong>
+                    </div>
+                </div>
+                <button *ngIf="isPartial" type="button" class="btn btn-sm btn-warning normal-case"
+                    (click)="payRemaining()">
+                    Bayar Sisa (Rp {{ (header.remaining_amount || 0) | number }})
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Payment history breakdown -->
+    <div *ngIf="header.payments && header.payments.length > 0" class="card bg-base-100 shadow-md mb-5">
+        <div class="card-body p-4 sm:p-5">
+            <h2 class="text-sm font-bold uppercase tracking-wide text-base-content/70 mb-2">
+                Riwayat Pembayaran ({{ header.payments.length }})
+            </h2>
+            <div class="overflow-x-auto">
+                <table class="table table-compact w-full">
+                    <thead>
+                        <tr>
+                            <th>Waktu</th>
+                            <th>Metode</th>
+                            <th class="text-right">Jumlah</th>
+                            <th>Catatan</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr *ngFor="let p of header.payments">
+                            <td class="text-sm">{{ p.payment_date | date : 'dd MMM yyyy HH:mm' }}</td>
+                            <td>
+                                <span class="badge badge-sm font-medium"
+                                    [ngClass]="{
+                                        'badge-ghost': !p.payment_method || p.payment_method === 'TUNAI',
+                                        'badge-info text-white': p.payment_method === 'QRIS',
+                                        'badge-secondary text-white': p.payment_method === 'TRANSFER'
+                                    }">{{ p.payment_method }}</span>
+                            </td>
+                            <td class="text-right font-semibold">Rp {{ p.amount | number }}</td>
+                            <td class="text-sm text-base-content/70">{{ p.notes || '-' }}</td>
+                        </tr>
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>

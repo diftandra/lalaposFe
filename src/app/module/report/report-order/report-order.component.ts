@@ -22,27 +22,46 @@ export class ReportOrderComponent implements OnInit, AfterViewInit {
   @ViewChild(MatPaginator) paginator: MatPaginator | any;
 
   formGroup = new FormGroup({
-    sDate: new FormControl(new Date()),
-    eDate: new FormControl(new Date())
+    sDate: new FormControl(''),
+    eDate: new FormControl('')
   })
   length = 0;
 
-  constructor(private rest: RestService, private datePipe: DatePipe) { }
+  constructor(private rest: RestService, private datePipe: DatePipe) {
+    const today = this.datePipe.transform(new Date(), 'yyyy-MM-dd') || '';
+    this.formGroup.patchValue({ sDate: today, eDate: today });
+  }
+  get hasDateFilter(): boolean {
+    return !!(this.formGroup.get('sDate')?.value || this.formGroup.get('eDate')?.value);
+  }
+
   ngAfterViewInit(): void {
     this.paginator?.page.subscribe((event: PageEvent) => {
-      let sDate = this.datePipe.transform(this.formGroup.get('sDate')?.value, 'yyyy-MM-dd');
-      let eDate = this.datePipe.transform(this.formGroup.get('eDate')?.value, 'yyyy-MM-dd');
-      this.getData(sDate!, eDate!, event.pageIndex, event.pageSize)
+      const sDate = this.datePipe.transform(this.formGroup.get('sDate')?.value, 'yyyy-MM-dd') || undefined;
+      const eDate = this.datePipe.transform(this.formGroup.get('eDate')?.value, 'yyyy-MM-dd') || undefined;
+      this.getData(sDate, eDate, event.pageIndex, event.pageSize);
     });
   }
 
   ngOnInit(): void {
-    this.getData()
+    this.dateChange();
   }
   dateChange() {
-    let sDate = this.datePipe.transform(this.formGroup.get('sDate')?.value, 'yyyy-MM-dd');
-    let eDate = this.datePipe.transform(this.formGroup.get('eDate')?.value, 'yyyy-MM-dd');
-    this.getData(sDate!, eDate!);
+    if (this.paginator) {
+      this.paginator.firstPage();
+    }
+    const sDate = this.datePipe.transform(this.formGroup.get('sDate')?.value, 'yyyy-MM-dd') || undefined;
+    const eDate = this.datePipe.transform(this.formGroup.get('eDate')?.value, 'yyyy-MM-dd') || undefined;
+    this.getData(sDate, eDate, 0, this.paginator?.pageSize);
+  }
+  clearDateFilter() {
+    this.formGroup.patchValue({ sDate: '', eDate: '' });
+    this.dateChange();
+  }
+  setTodayFilter() {
+    const today = this.datePipe.transform(new Date(), 'yyyy-MM-dd') || '';
+    this.formGroup.patchValue({ sDate: today, eDate: today });
+    this.dateChange();
   }
   getData(sDate?: string, eDate?: string, currentPage?: number, pageSize?: number, sortDir?: string, sortCol?: string) {
     this.rest.getReportViewOrder(sDate, eDate, currentPage, pageSize, sortDir, sortCol).subscribe(event => {
@@ -56,9 +75,9 @@ export class ReportOrderComponent implements OnInit, AfterViewInit {
     })
   }
   downloadReport() {
-    let sDate = this.datePipe.transform(this.formGroup.get('sDate')?.value, 'yyyy-MM-dd');
-    let eDate = this.datePipe.transform(this.formGroup.get('eDate')?.value, 'yyyy-MM-dd');
-    this.rest.PostDownloadReportOrder(sDate!, eDate!).subscribe(event => {
+    const sDate = this.datePipe.transform(this.formGroup.get('sDate')?.value, 'yyyy-MM-dd') || '';
+    const eDate = this.datePipe.transform(this.formGroup.get('eDate')?.value, 'yyyy-MM-dd') || '';
+    this.rest.PostDownloadReportOrder(sDate, eDate).subscribe(event => {
       if (event.type == HttpEventType.Response && event.body && event.ok) {
 
         let data: any = event.body
@@ -68,7 +87,7 @@ export class ReportOrderComponent implements OnInit, AfterViewInit {
         let file = document.createElement('a');
         file.type = 'download';
         file.href = URL.createObjectURL(blob1);
-        file.download = "report order " + sDate + '-' + eDate + ".xlsx";
+        file.download = sDate && eDate ? `report order ${sDate}-${eDate}.xlsx` : 'report order semua.xlsx';
         file.click()
       }
 

@@ -28,12 +28,12 @@ export class DaftarOrderComponent implements OnInit, AfterViewInit {
   dataSource = new MatTableDataSource(this.dataTable);
   @ViewChild(MatPaginator) paginator: MatPaginator | any;
   @ViewChild(MatSort) sort: MatSort | any;
-  displayedColumns = ['salesHeaderCode', 'customerName', 'orderDate', 'paymentMethod', 'grandTotal', 'actn']
+  displayedColumns = ['salesHeaderCode', 'customerName', 'orderDate', 'paymentMethod', 'paymentStatus', 'grandTotal', 'actn']
   formGroup = new FormGroup({
     search: new FormControl(''),
     value: new FormControl(''),
-    sDate: new FormControl(new Date()),
-    eDate: new FormControl(new Date())
+    sDate: new FormControl(''),
+    eDate: new FormControl('')
   })
   listSearch: pairValue[] = [
     {
@@ -75,7 +75,8 @@ export class DaftarOrderComponent implements OnInit, AfterViewInit {
     private datePipe: DatePipe,
     private qzTray: QzTrayService
   ) {
-
+    const today = this.datePipe.transform(new Date(), 'yyyy-MM-dd') || '';
+    this.formGroup.patchValue({ sDate: today, eDate: today });
   }
   ngAfterViewInit(): void {
     // this.dataSource.paginator = this.paginator;
@@ -98,28 +99,33 @@ export class DaftarOrderComponent implements OnInit, AfterViewInit {
     })
   }
 
+  get hasDateFilter(): boolean {
+    return !!(this.formGroup.get('sDate')?.value || this.formGroup.get('eDate')?.value);
+  }
+
   search(actv:any) {
-    console.log(this.formGroup.get('search')?.value)
+    const sDate = this.datePipe.transform(this.formGroup.get('sDate')?.value, 'yyyy-MM-dd') || undefined;
+    const eDate = this.datePipe.transform(this.formGroup.get('eDate')?.value, 'yyyy-MM-dd') || undefined;
+    const sortCol = actv ? actv : (this.mappingSearh.find(f => f.key == this.sortE?.active)?.value || this.sortE?.active);
     switch (this.formGroup.get('search')?.value) {
 
       case 'salesHeaderCode':
-        this.getData(this.formGroup.get('value')?.value,undefined,undefined,this.pageE?.pageIndex, this.pageE?.pageSize, this.sortE?.direction, actv ? actv : this.sortE?.active);
+        this.getData(this.formGroup.get('value')?.value, undefined, undefined, this.pageE?.pageIndex, this.pageE?.pageSize, this.sortE?.direction, sortCol, sDate, eDate);
         break;
       case 'customerName':
-        this.getData(undefined, this.formGroup.get('value')?.value,undefined,this.pageE?.pageIndex, this.pageE?.pageSize, this.sortE?.direction, actv ? actv : this.sortE?.active);
+        this.getData(undefined, this.formGroup.get('value')?.value, undefined, this.pageE?.pageIndex, this.pageE?.pageSize, this.sortE?.direction, sortCol, sDate, eDate);
         break;
       case 'grandTotal':
-        this.getData(undefined, undefined, this.formGroup.get('value')?.value);
+        this.getData(undefined, undefined, this.formGroup.get('value')?.value, this.pageE?.pageIndex, this.pageE?.pageSize, this.sortE?.direction, sortCol, sDate, eDate);
         break;
-        default:
-          this.getData(undefined,undefined,undefined,this.pageE?.pageIndex, this.pageE?.pageSize, this.sortE?.direction, actv ? actv : this.sortE?.active);
+      default:
+        this.getData(undefined, undefined, undefined, this.pageE?.pageIndex, this.pageE?.pageSize, this.sortE?.direction, sortCol, sDate, eDate);
     }
 
   }
 
   ngOnInit(): void {
-    this.getData()
-
+    this.search(undefined);
   }
   public changeSelectedSearch(value: string) {
     if (value != '')
@@ -141,21 +147,30 @@ export class DaftarOrderComponent implements OnInit, AfterViewInit {
       this.dataSource.filter = filterValue.trim().toLowerCase();
     }
   }
-  getData(salesHeaderCode?: string, customerName?: string, grandTotal?: string, currentPage?: number, pageSize?: number, sortDir?: string, sortCol?: string) {
-    this.rest.getAllSales(salesHeaderCode, customerName, grandTotal, currentPage, pageSize, sortDir, sortCol).subscribe(event => {
+  getData(salesHeaderCode?: string, customerName?: string, grandTotal?: string, currentPage?: number, pageSize?: number, sortDir?: string, sortCol?: string, sDate?: string, eDate?: string) {
+    this.rest.getAllSales(salesHeaderCode, customerName, grandTotal, currentPage, pageSize, sortDir, sortCol, sDate, eDate).subscribe(event => {
       if (event.type == HttpEventType.Response && event.body && event.ok) {
         this.dataTable = Object(event.body)['data']['content']
         this.dataSource = new MatTableDataSource(this.dataTable);
         this.total = Object(event.body)['data']['totalElements']
-        // this.dataSource.paginator = this.paginator;
-        // this.dataSource.sort = this.sort;
       }
     })
   }
   dateChange() {
-    let sDate = this.datePipe.transform(this.formGroup.get('sDate')?.value, 'yyyy-MM-dd')
-    let eDate = this.datePipe.transform(this.formGroup.get('eDate')?.value, 'yyyy-MM-dd')
-    this.getDataRangeDate(sDate!, eDate!);
+    if (this.paginator) {
+      this.paginator.firstPage();
+    }
+    this.pageE = this.pageE ? { ...this.pageE, pageIndex: 0 } : undefined;
+    this.search(undefined);
+  }
+  clearDateFilter() {
+    this.formGroup.patchValue({ sDate: '', eDate: '' });
+    this.dateChange();
+  }
+  setTodayFilter() {
+    const today = this.datePipe.transform(new Date(), 'yyyy-MM-dd') || '';
+    this.formGroup.patchValue({ sDate: today, eDate: today });
+    this.dateChange();
   }
   getDataRangeDate(sDate?: string, eDate?: string) {
     if (sDate && eDate)
@@ -193,14 +208,116 @@ export class DaftarOrderComponent implements OnInit, AfterViewInit {
     })
   }
 
-  print(data: OrderGetAll) {
-    // Open payment dialog first
+  isPartial(element: OrderGetAll): boolean {
+    const status = (element.paymentStatus || '').toUpperCase();
+    return (status === 'SEBAGIAN' || status === 'BELUM_BAYAR') && Number(element.remainingAmount || 0) > 0;
+  }
+
+  payRemaining(data: OrderGetAll) {
+    const remaining = Number(data.remainingAmount || 0);
+    if (remaining <= 0) {
+      return;
+    }
     const dialogPayment = this.matDialog.open(DialogPaymentComponent, {
-      width: '460px',
+      width: '520px',
+      maxWidth: '95vw',
+      data: {
+        mode: 'settlement',
+        title: 'Bayar Sisa — ' + data.salesHeaderCode,
+        total: remaining,
+        originalTotal: data.grandTotal,
+        alreadyPaid: data.payment || 0,
+        allowPartialOption: true
+      },
+    });
+
+    dialogPayment.afterClosed().subscribe(dp => {
+      if (!dp?.payments || dp.payments.length === 0) {
+        return;
+      }
+      this.rest.postAddSalesPayment(data.salesHeaderCode, {
+        payments: dp.payments,
+        notes: dp.paymentNotes
+      }).subscribe(event => {
+        if (event.type == HttpEventType.Response && event.ok && event.body) {
+          const updated = Object(event.body)['output_schema'];
+          const newRem = Number(updated?.remaining_amount || 0);
+          const msg = newRem > 0
+            ? `Cicilan berhasil dicatat. Sisa tagihan: Rp ${newRem.toLocaleString('id-ID')}`
+            : `Order ${data.salesHeaderCode} berhasil dilunasi!`;
+          const dialog = this.matDialog.open(DialogComponent, {
+            width: '380px',
+            data: { question: msg, yesStr: 'Ok' }
+          });
+          dialog.afterClosed().subscribe(() => this.search(undefined));
+        }
+      }, error => {
+        const errMsg = error?.error?.output_schema || 'Gagal mencatat pembayaran sisa.';
+        this.matDialog.open(DialogComponent, {
+          width: '380px',
+          data: { question: errMsg, yesStr: 'Ok' }
+        });
+      });
+    });
+  }
+
+  print(data: OrderGetAll) {
+    // If order already has saved payment info, reprint using stored split/partial payment breakdown
+    if (data.payment != null && Number(data.payment) > 0) {
+      this.rest.getSalesHeader(data.salesHeaderCode).subscribe(hEvent => {
+        if (hEvent.type != HttpEventType.Response || !hEvent.ok || !hEvent.body) {
+          return;
+        }
+        const header = Object(hEvent.body)['output_schema'] || {};
+        this.rest.getSalesDetail(data.salesHeaderCode).subscribe(event => {
+          if (event.type != HttpEventType.Response) {
+            return;
+          }
+          const details: stockD[] = (event.ok && Object(event.body)['output_schema']) || [];
+          const storedPayments = Array.isArray(header.payments)
+            ? header.payments.map((p: any) => ({
+                paymentMethod: p.payment_method || 'TUNAI',
+                amount: Number(p.amount || 0)
+              }))
+            : undefined;
+          const receipt: SalesReceipt = {
+            salesHeaderCode: data.salesHeaderCode,
+            customerName: data.customerName,
+            orderDate: this.datePipe.transform(data.orderDate, 'dd MMM yyyy HH:mm:ss') || '',
+            items: details.map(d => ({
+              name: `${d.brand_name || ''} ${d.product_desc || ''}`.trim(),
+              qty: Number(d.product_amount),
+              unit: d.unit_amount,
+              price: Number(d.product_sell_price),
+              discount: Number(d.discount),
+              total: Number(d.total)
+            })),
+            grandTotal: Number(header.total ?? data.grandTotal),
+            payment: Number(header.payment ?? data.payment ?? 0),
+            change: Number(header.change ?? data.change ?? 0),
+            paymentMethod: header.payment_method || data.paymentMethod || 'TUNAI',
+            paymentStatus: header.payment_status || data.paymentStatus || 'LUNAS',
+            remainingAmount: Number(header.remaining_amount ?? data.remainingAmount ?? 0),
+            payments: storedPayments
+          };
+          this.printWithQz(receipt, data, receipt.payment, receipt.change, receipt.paymentMethod);
+        }, error => {
+          console.error('Failed to get order details:', error);
+          alert('Gagal mengambil detail order. Gunakan print backend.');
+          this.printViaBackend(data, Number(data.payment || 0), Number(data.change || 0), data.paymentMethod);
+        });
+      });
+      return;
+    }
+
+    // Legacy orders with no stored payment: open payment dialog first
+    const dialogPayment = this.matDialog.open(DialogPaymentComponent, {
+      width: '520px',
       maxWidth: '95vw',
       data: {
         total: data.grandTotal,
-        paymentMethod: data.paymentMethod
+        paymentMethod: data.paymentMethod,
+        allowPartialOption: false
       },
     });
 
@@ -231,7 +348,8 @@ export class DaftarOrderComponent implements OnInit, AfterViewInit {
           grandTotal: data.grandTotal,
           payment: dp.pembayaran,
           change: dp.kembalian,
-          paymentMethod: dp.paymentMethod || data.paymentMethod || 'TUNAI'
+          paymentMethod: dp.paymentMethod || data.paymentMethod || 'TUNAI',
+          payments: dp.payments
         };
         this.printWithQz(receipt, data, dp.pembayaran, dp.kembalian, receipt.paymentMethod);
       }, error => {

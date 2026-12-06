@@ -61,7 +61,7 @@ export class RestService {
     return this.del(url, undefined);
   }
   //stock
-  getListStockBarang(productCode?: string, productBrand?: string, productDesc?: string, currentPage?: number, pageSize?: number, sortDir?: string, sortCol?: string) {
+  getListStockBarang(productCode?: string, productBrand?: string, productDesc?: string, currentPage?: number, pageSize?: number, sortDir?: string, sortCol?: string, sDate?: string, eDate?: string, purchaseStatus?: string) {
     let url = this.url + '/lala-pos/inquiry-product/get-all-product';
     let param = new HttpParams()
       .append('productBrand', productBrand ? productBrand.toUpperCase() : '')
@@ -71,6 +71,9 @@ export class RestService {
     pageSize ? param = param.append('pageSize', pageSize.toString()) : undefined;
     sortDir ? param = param.append('sortDir', sortDir) : undefined;
     sortCol ? param = param.append('sortCol', sortCol) : undefined;
+    sDate ? param = param.append('sDate', sDate) : undefined;
+    eDate ? param = param.append('eDate', eDate) : undefined;
+    purchaseStatus ? param = param.append('purchaseStatus', purchaseStatus) : undefined;
 
     return this.get(url, param);
   }
@@ -90,6 +93,11 @@ export class RestService {
   putStock(data: string) {
     let url = this.url + '/lala-pos/input-product/update-product';
     return this.put(url, undefined, data);
+  }
+  putUpdatePurchaseStatus(productCode: string, status: 'LUNAS' | 'TERHUTANG') {
+    let url = this.url + '/lala-pos/input-product/update-purchase-status/' + encodeURIComponent(productCode);
+    const param = new HttpParams().append('status', status);
+    return this.put(url, param, '{}');
   }
   getProductByBrand(brand: string) {
     let url = this.url + '/lala-pos/input-product/get-product-by-brand/' + brand;
@@ -128,7 +136,7 @@ export class RestService {
   //   return this.get(url);
   // }
 
-  getAllSales(salesHeaderCode?: string, customerName?: string, grandTotal?: string, currentPage?: number, pageSize?: number, sortDir?: string, sortCol?: string) {
+  getAllSales(salesHeaderCode?: string, customerName?: string, grandTotal?: string, currentPage?: number, pageSize?: number, sortDir?: string, sortCol?: string, sDate?: string, eDate?: string) {
     let url = this.url + '/lala-pos/inquiry-sales/get-all-sales'
     let param = new HttpParams()
       .append('salesHeaderCode', salesHeaderCode ? salesHeaderCode.toUpperCase() : '')
@@ -138,6 +146,8 @@ export class RestService {
     pageSize ? param = param.append('pageSize', pageSize.toString()) : undefined;
     sortDir ? param = param.append('sortDir', sortDir) : undefined;
     sortCol ? param = param.append('sortCol', sortCol) : undefined;
+    sDate ? param = param.append('sDate', sDate) : undefined;
+    eDate ? param = param.append('eDate', eDate) : undefined;
 
     return this.get(url, param);
   }
@@ -154,6 +164,12 @@ export class RestService {
   getSalesDetail(id: string) {
     let url = this.url + '/lala-pos/inquiry-sales/detail/' + id;
     return this.get(url);
+  }
+  postAddSalesPayment(salesHeaderCode: string, payload: { payments: Array<{ paymentMethod: string; amount: number; notes?: string }>; notes?: string }) {
+    let url = this.url + '/lala-pos/inquiry-sales/add-payment/' + salesHeaderCode;
+    const header = new HttpHeaders().append('Content-Type', 'application/json');
+    const request = new HttpRequest('POST', url, payload, { headers: header });
+    return this.httpClient.request(request);
   }
   delOrderHeader(id: string) {
     let url = this.url + '/lala-pos/inquiry-sales/delete-sales/' + id;
@@ -271,10 +287,10 @@ export class RestService {
   }
   getReportViewStock(sDate?: string, eDate?: string, currentPage?: number, pageSize?: number, sortDir?: string, sortCol?: string) {
     let url = this.url + '/lala-pos/report/view-report-stock';
-    let param = new HttpParams()
-      .append('startDate', sDate ? sDate : '')
-      .append('endDate', eDate ? eDate : '')
+    let param = new HttpParams();
 
+    sDate ? param = param.append('startDate', sDate.toString()) : undefined;
+    eDate ? param = param.append('endDate', eDate.toString()) : undefined;
     currentPage ? param = param.append('currentPage', currentPage.toString()) : undefined;
     pageSize ? param = param.append('pageSize', pageSize.toString()) : undefined;
     sortDir ? param = param.append('sortDir', sortDir) : undefined;

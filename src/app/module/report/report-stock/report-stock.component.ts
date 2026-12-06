@@ -13,39 +13,57 @@ import { RestService } from 'src/app/service/rest/rest.service';
   styleUrls: ['./report-stock.component.css']
 })
 export class ReportStockComponent implements OnInit {
-  displayedColumns = ['product_entry_date', 'product_code', 'brand_name', 'product_desc', 'stock', 'packing', 'sisa_stock', 'packing2', 'base_price', 'supplier_name', 'modal'];
+  displayedColumns = ['product_entry_date', 'product_code', 'brand_name', 'product_desc', 'stock', 'packing', 'sisa_stock', 'packing2', 'base_price', 'supplier_name', 'modal', 'purchase_status'];
 
   dataTable: ReportStock[] = [];
   dataSource = new MatTableDataSource(this.dataTable)
   @ViewChild(MatPaginator) paginator: MatPaginator | any;
 
   formGroup = new FormGroup({
-    sDate: new FormControl(new Date()),
-    eDate: new FormControl(new Date())
+    sDate: new FormControl(''),
+    eDate: new FormControl('')
   })
   length = 0;
 
-  constructor(private rest: RestService, private datePipe: DatePipe) { }
+  constructor(private rest: RestService, private datePipe: DatePipe) {
+    const today = this.datePipe.transform(new Date(), 'yyyy-MM-dd') || '';
+    this.formGroup.patchValue({ sDate: today, eDate: today });
+  }
+  get hasDateFilter(): boolean {
+    return !!(this.formGroup.get('sDate')?.value || this.formGroup.get('eDate')?.value);
+  }
+
   ngAfterViewInit(): void {
     this.paginator?.page.subscribe((event: PageEvent) => {
-      let sDate = this.datePipe.transform(this.formGroup.get('sDate')?.value, 'yyyy-MM-dd');
-      let eDate = this.datePipe.transform(this.formGroup.get('eDate')?.value, 'yyyy-MM-dd');
-      this.getData(sDate!, eDate!, event.pageIndex, event.pageSize)
+      const sDate = this.datePipe.transform(this.formGroup.get('sDate')?.value, 'yyyy-MM-dd') || undefined;
+      const eDate = this.datePipe.transform(this.formGroup.get('eDate')?.value, 'yyyy-MM-dd') || undefined;
+      this.getData(sDate, eDate, event.pageIndex, event.pageSize);
     });
   }
 
   ngOnInit(): void {
-    this.getData()
+    this.dateChange();
   }
   dateChange() {
-    let sDate = this.datePipe.transform(this.formGroup.get('sDate')?.value, 'yyyy-MM-dd');
-    let eDate = this.datePipe.transform(this.formGroup.get('eDate')?.value, 'yyyy-MM-dd');
-    this.getData(sDate!, eDate!);
+    if (this.paginator) {
+      this.paginator.firstPage();
+    }
+    const sDate = this.datePipe.transform(this.formGroup.get('sDate')?.value, 'yyyy-MM-dd') || undefined;
+    const eDate = this.datePipe.transform(this.formGroup.get('eDate')?.value, 'yyyy-MM-dd') || undefined;
+    this.getData(sDate, eDate, 0, this.paginator?.pageSize);
+  }
+  clearDateFilter() {
+    this.formGroup.patchValue({ sDate: '', eDate: '' });
+    this.dateChange();
+  }
+  setTodayFilter() {
+    const today = this.datePipe.transform(new Date(), 'yyyy-MM-dd') || '';
+    this.formGroup.patchValue({ sDate: today, eDate: today });
+    this.dateChange();
   }
   getData(sDate?: string, eDate?: string, currentPage?: number, pageSize?: number, sortDir?: string, sortCol?: string) {
     this.rest.getReportViewStock(sDate, eDate, currentPage, pageSize, sortDir, sortCol).subscribe(event => {
       if (event.type == HttpEventType.Response && event.body && event.ok) {
-        console.log(event.body);
         this.dataTable = Object(event.body)['data']['content'];
         this.dataSource = new MatTableDataSource(this.dataTable);
         this.length = Object(event.body)['data']['totalElements'];
@@ -53,9 +71,9 @@ export class ReportStockComponent implements OnInit {
     })
   }
   downloadReport() {
-    let sDate = this.datePipe.transform(this.formGroup.get('sDate')?.value, 'yyyy-MM-dd');
-    let eDate = this.datePipe.transform(this.formGroup.get('eDate')?.value, 'yyyy-MM-dd');
-    this.rest.PostDownloadReportStock(sDate!, eDate!).subscribe(event => {
+    const sDate = this.datePipe.transform(this.formGroup.get('sDate')?.value, 'yyyy-MM-dd') || '';
+    const eDate = this.datePipe.transform(this.formGroup.get('eDate')?.value, 'yyyy-MM-dd') || '';
+    this.rest.PostDownloadReportStock(sDate, eDate).subscribe(event => {
       if (event.type == HttpEventType.Response && event.body && event.ok) {
 
         let data: any = event.body
@@ -65,7 +83,7 @@ export class ReportStockComponent implements OnInit {
         let file = document.createElement('a');
         file.type = 'download';
         file.href = URL.createObjectURL(blob1);
-        file.download = "report stock " + sDate + '-' + eDate + ".xlsx";
+        file.download = sDate && eDate ? `report stock ${sDate}-${eDate}.xlsx` : 'report stock semua.xlsx';
         file.click()
       }
 
