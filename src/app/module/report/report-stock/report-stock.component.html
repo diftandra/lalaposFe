@@ -7,12 +7,18 @@
             <form [formGroup]="formGroup" class="flex flex-wrap items-end gap-3 flex-1">
                 <mat-form-field appearance="outline" class="w-44">
                     <mat-label>Tanggal Mulai</mat-label>
-                    <input matInput formControlName="sDate" type="date" (ngModelChange)="dateChange()">
+                    <input matInput formControlName="sDate" type="date" (change)="dateChange()">
                 </mat-form-field>
                 <mat-form-field appearance="outline" class="w-44">
                     <mat-label>Tanggal Akhir</mat-label>
-                    <input matInput formControlName="eDate" type="date" (ngModelChange)="dateChange()">
+                    <input matInput formControlName="eDate" type="date" (change)="dateChange()">
                 </mat-form-field>
+                <button *ngIf="hasDateFilter" type="button" class="btn btn-ghost btn-sm mb-5 normal-case" (click)="clearDateFilter()">
+                    Semua Tanggal
+                </button>
+                <button *ngIf="!hasDateFilter" type="button" class="btn btn-outline btn-primary btn-sm mb-5 normal-case" (click)="setTodayFilter()">
+                    Hari Ini
+                </button>
             </form>
             <button class="btn btn-primary gap-2 mb-5" (click)="downloadReport()">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -54,10 +60,19 @@
         </ng-container>
 
         <ng-container matColumnDef="modal">
-            <th *matHeaderCellDef mat-sort-header arrowPosition="before" class="rounded-r-md">Modal</th>
+            <th *matHeaderCellDef mat-sort-header arrowPosition="before">Modal</th>
             <td mat-cell *matCellDef="let element" class="text-right">
                 {{ element.modal|number
                 }}
+            </td>
+        </ng-container>
+        <ng-container matColumnDef="purchase_status">
+            <th *matHeaderCellDef class="rounded-r-md">Status Pembelian</th>
+            <td mat-cell *matCellDef="let element">
+                <span class="badge badge-sm font-semibold"
+                    [ngClass]="(element.purchase_status || '').toUpperCase() === 'TERHUTANG' ? 'badge-warning' : 'badge-success text-white'">
+                    {{ (element.purchase_status || '').toUpperCase() === 'TERHUTANG' ? 'Terhutang' : 'Lunas' }}
+                </span>
             </td>
         </ng-container>
         <ng-container matColumnDef="brand_name">

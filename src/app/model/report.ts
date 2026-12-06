@@ -24,5 +24,6 @@ export type ReportStock = {
     packing: string,
     stock: number,
     product_code: string,
-    product_entry_date: string
+    product_entry_date: string,
+    purchase_status?: string
 }

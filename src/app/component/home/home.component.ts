@@ -1,9 +1,11 @@
 import { HttpEventType } from '@angular/common/http';
-import { Component, OnInit, ViewChild } from '@angular/core';
+import { Component, HostListener, OnInit, ViewChild } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
 import { MatPaginator } from '@angular/material/paginator';
 import { MatSort } from '@angular/material/sort';
 import { MatTableDataSource } from '@angular/material/table';
 import { Router } from '@angular/router';
+import { DialogComponent } from 'src/app/component/dialog/dialog.component';
 import {
   Alert,
   DailySalesPoint,
@@ -15,6 +17,7 @@ import {
   TopProductItem
 } from 'src/app/model/dashboard';
 import { AuthService } from 'src/app/service/auth.service';
+import { HELD_ORDERS_KEY, HeldOrder, HeldOrdersService } from 'src/app/service/held-orders.service';
 import { RestService } from 'src/app/service/rest/rest.service';
 
 @Component({
@@ -42,6 +45,8 @@ export class HomeComponent implements OnInit {
   paymentBreakdown: PaymentBreakdownItem[] = [];
   peakHours: PeakHourItem[] = [];
   recentOrders: RecentOrderItem[] = [];
+  heldOrders: HeldOrder[] = [];
+  showHeldOrders: boolean = true;
 
   // Role-based quick actions derived from menu permissions
   canInputOrder: boolean = false;
@@ -55,7 +60,9 @@ export class HomeComponent implements OnInit {
   constructor(
     private rest: RestService,
     private router: Router,
-    private authS: AuthService
+    private authS: AuthService,
+    private heldOrdersService: HeldOrdersService,
+    private matDialog: MatDialog
   ) {}
 
   ngOnInit(): void {
@@ -65,8 +72,62 @@ export class HomeComponent implements OnInit {
     this.canViewOrders = menus.includes('MN006');
     this.canViewReport = menus.includes('MN008');
 
+    this.refreshHeldOrders();
     this.loadSummary(this.selectedDays);
     this.getProductAlert();
+  }
+
+  @HostListener('window:storage', ['$event'])
+  onStorageChange(event: StorageEvent) {
+    if (!event.key || event.key === HELD_ORDERS_KEY) {
+      this.refreshHeldOrders();
+    }
+  }
+
+  refreshHeldOrders() {
+    this.heldOrders = this.heldOrdersService.load();
+  }
+
+  get totalHeldAmount(): number {
+    return this.heldOrders.reduce((sum, h) => sum + Number(h.grandTotal || 0), 0);
+  }
+
+  get totalHeldItems(): number {
+    return this.heldOrders.reduce((sum, h) => sum + (h.items?.length || 0), 0);
+  }
+
+  heldPreviewText(held: HeldOrder): string {
+    const items = held.items || [];
+    if (!items.length) {
+      return '';
+    }
+    const shown = items.slice(0, 2).map(it => {
+      const name = ((it.merkName || '') + ' ' + (it.product_desc || '')).trim();
+      return `${name} x${it.product_amount}`;
+    });
+    const more = items.length > 2 ? ` (+${items.length - 2} lainnya)` : '';
+    return shown.join(', ') + more;
+  }
+
+  resumeHeldOrder(held: HeldOrder) {
+    this.heldOrdersService.setPendingResumeId(held.id);
+    this.router.navigate(['order/input-order']);
+  }
+
+  removeHeldOrder(held: HeldOrder) {
+    const dialog = this.matDialog.open(DialogComponent, {
+      width: '360px',
+      data: {
+        question: `Hapus order tertahan atas nama "${held.customerName || 'Umum'}" (${held.items?.length || 0} item)?`,
+        yesStr: 'Hapus',
+        noStr: 'Batal'
+      }
+    });
+    dialog.afterClosed().subscribe(res => {
+      if (res?.data === 'YES') {
+        this.heldOrders = this.heldOrdersService.remove(held.id);
+      }
+    });
   }
 
   selectPeriod(days: number) {

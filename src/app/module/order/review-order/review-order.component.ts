@@ -6,6 +6,7 @@ import { MatPaginator } from '@angular/material/paginator';
 import { MatSort } from '@angular/material/sort';
 import { MatTableDataSource } from '@angular/material/table';
 import { ActivatedRoute, Router } from '@angular/router';
+import { DialogPaymentComponent } from 'src/app/component/dialog-payment/dialog-payment.component';
 import { DialogComponent } from 'src/app/component/dialog/dialog.component';
 import { stockD, stockH } from 'src/app/model/stock';
 import { RestService } from 'src/app/service/rest/rest.service';
@@ -49,6 +50,59 @@ export class ReviewOrderComponent implements OnInit {
     });
 
   }
+  get isPartial(): boolean {
+    const status = (this.header.payment_status || '').toUpperCase();
+    return (status === 'SEBAGIAN' || status === 'BELUM_BAYAR') && Number(this.header.remaining_amount || 0) > 0;
+  }
+
+  payRemaining() {
+    const remaining = Number(this.header.remaining_amount || 0);
+    if (remaining <= 0 || !this.id) {
+      return;
+    }
+    const dialogPayment = this.matDialog.open(DialogPaymentComponent, {
+      width: '520px',
+      maxWidth: '95vw',
+      data: {
+        mode: 'settlement',
+        title: 'Bayar Sisa — ' + this.header.sales_header_code,
+        total: remaining,
+        originalTotal: this.header.total,
+        alreadyPaid: this.header.payment || 0,
+        allowPartialOption: true
+      },
+    });
+
+    dialogPayment.afterClosed().subscribe(dp => {
+      if (!dp?.payments || dp.payments.length === 0) {
+        return;
+      }
+      this.rest.postAddSalesPayment(this.id, {
+        payments: dp.payments,
+        notes: dp.paymentNotes
+      }).subscribe(event => {
+        if (event.type == HttpEventType.Response && event.ok && event.body) {
+          const updated = Object(event.body)['output_schema'];
+          const newRem = Number(updated?.remaining_amount || 0);
+          const msg = newRem > 0
+            ? `Cicilan berhasil dicatat. Sisa tagihan: Rp ${newRem.toLocaleString('id-ID')}`
+            : `Order ${this.header.sales_header_code} berhasil dilunasi!`;
+          const dialog = this.matDialog.open(DialogComponent, {
+            width: '380px',
+            data: { question: msg, yesStr: 'Ok' }
+          });
+          dialog.afterClosed().subscribe(() => this.getData(this.id));
+        }
+      }, error => {
+        const errMsg = error?.error?.output_schema || 'Gagal mencatat pembayaran sisa.';
+        this.matDialog.open(DialogComponent, {
+          width: '380px',
+          data: { question: errMsg, yesStr: 'Ok' }
+        });
+      });
+    });
+  }
+
   edit(id: string, pid: string) {
     this.router.navigate(['order/edit-order/', id, pid])
   }

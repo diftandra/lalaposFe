@@ -31,3 +31,14 @@ td {
     background-color: rgb(45, 46, 141);
     border-radius: 5px;
 }
+
+.order-qty-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+    gap: 0 0.625rem;
+}
+
+:host ::ng-deep .order-qty-grid .mat-form-field-infix {
+    width: auto;
+    min-width: 0;
+}

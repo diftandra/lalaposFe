@@ -1,8 +1,8 @@
 <div class="px-4 sm:px-8 pb-10">
-    <h1 class="text-2xl font-bold text-base-content mb-5">Input Stok Barang</h1>
-    <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,28%),minmax(0,72%)] gap-5">
+    <h1 class="text-2xl font-bold text-base-content mb-5">{{ titel }} Stok Barang</h1>
+    <div class="grid grid-cols-1 xl:grid-cols-[minmax(380px,38%),minmax(0,62%)] gap-5">
 
-        <div class="card bg-base-100 shadow-md"><div class="card-body p-5">
+        <div class="card bg-base-100 shadow-md"><div class="card-body p-4 sm:p-5">
             <div *ngIf="!uploadCsv" class="mb-4">
                 <label for="scan-stock" class="text-sm font-semibold">Scan Barcode</label>
                 <div class="flex items-center gap-2 mt-1">
@@ -21,27 +21,35 @@
                 </div>
             </div>
             <form action="" [formGroup]="formGroup">
-                <mat-form-field appearance="outline" class="w-[90%]">
+                <mat-form-field appearance="outline" class="w-full">
                     <mat-label>Merek</mat-label>
-                    <input matInput formControlName="merkName" [matAutocomplete]="auto"
+                    <input matInput #merkInput formControlName="merkName" [matAutocomplete]="auto"
                         (input)="inputMerk.next($event)">
                 </mat-form-field>
-                <mat-autocomplete autoActiveFirstOption #auto="matAutocomplete">
-                    <mat-option *ngFor="let option of filterBrand | async" [value]="option.brandName"
-                        (click)="getProductByBrand(option.brandCode)">
+                <mat-autocomplete autoActiveFirstOption #auto="matAutocomplete"
+                    (optionSelected)="onBrandSelected($event.option.value)">
+                    <mat-option *ngFor="let option of filterBrand | async" [value]="option.brandName">
                         {{option.brandName}}
                     </mat-option>
                 </mat-autocomplete>
-                <mat-form-field appearance="outline" class="w-[90%]">
+                <mat-form-field appearance="outline" class="w-full">
                     <mat-label>Deskripsi</mat-label>
-                    <input matInput formControlName="deskripsi" [matAutocomplete]="auto2">
+                    <input matInput #descTrigger="matAutocompleteTrigger"
+                        formControlName="deskripsi" [matAutocomplete]="auto2"
+                        (focus)="openDescPanel()" placeholder="Pilih atau ketik deskripsi...">
+                    <button mat-icon-button matSuffix type="button" tabindex="-1"
+                        (click)="toggleDescPanel($event)" aria-label="Tampilkan daftar deskripsi">
+                        <svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" class="text-base-content/60">
+                            <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd"/>
+                        </svg>
+                    </button>
                 </mat-form-field>
                 <mat-autocomplete autoActiveFirstOption #auto2="matAutocomplete">
-                    <mat-option *ngFor="let option of filterProduct | async" [value]="option.productDesc">
+                    <mat-option *ngFor="let option of filterProduct" [value]="option.productDesc">
                         {{option.productDesc}}
                     </mat-option>
                 </mat-autocomplete>
-                <mat-form-field appearance="outline" class="w-[90%]">
+                <mat-form-field appearance="outline" class="w-full">
                     <mat-label>Date & Time*</mat-label>
                     <input matInput [matDatepicker]="picker" formControlName="dateTime">
                     <mat-datepicker-toggle matSuffix [for]="picker"></mat-datepicker-toggle>
@@ -50,34 +58,72 @@
             </form>
 
             <div class="relative">
+                <div *ngIf="isExistingProduct && !id" class="rounded-xl border border-info/40 bg-info/10 p-3 mb-4 text-sm space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="font-semibold text-base-content leading-snug min-w-0">Produk Sudah Ada (Mode Tambah Stok)</span>
+                        <span class="badge badge-info badge-sm text-white shrink-0 whitespace-nowrap">Auto Hitung</span>
+                    </div>
+                    <p class="text-xs text-base-content/70 leading-relaxed">
+                        Masukkan <strong>jumlah stok masuk baru</strong> saja — total stok akan dikalkulasikan otomatis oleh sistem.
+                    </p>
+                    <div class="auto-hitung-grid pt-1 text-xs">
+                        <div *ngFor="let detail of data.detailStock; let i = index"
+                            class="rounded-lg bg-base-100 border border-base-200 px-2.5 py-2 flex flex-col gap-0.5 min-w-0">
+                            <span class="text-[11px] font-semibold uppercase tracking-wide text-base-content/60 truncate">
+                                {{ detail.packing || ('Unit ' + (i + 1)) }}
+                            </span>
+                            <div class="flex flex-wrap items-baseline gap-x-1 font-mono text-xs">
+                                <span class="font-medium">{{ existingStockAt(i) | number:'1.0-2' }}</span>
+                                <span class="text-primary font-semibold">+ {{ addedStockAt(i) | number:'1.0-2' }}</span>
+                                <span class="text-success font-bold">= {{ projectedTotalAt(i) | number:'1.0-2' }}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
                 <button [disabled]="!btnAddDetail(data.detailStock.length -1)"
-                    class="btn btn-outline btn-primary btn-sm w-full mb-4"
+                    class="btn btn-outline btn-primary btn-sm w-full mb-3 normal-case"
                     (click)="addDetail()">+ Add Unit</button>
-                <div *ngFor="let detail of data.detailStock;  let idx = index" class="grid grid-cols-[20%,20%,20%,33%]">
-                    <mat-form-field appearance="outline" class="w-[90%]">
-                        <mat-label>Packing*</mat-label>
-
-                        <mat-select [(ngModel)]="detail.packing" (selectionChange)="setUnit(detail.packing!,idx)">
-                            <mat-option *ngFor="let s of listUnit" [value]="s.master_detail_desc">
-                                {{s.master_detail_desc}}</mat-option>
-                        </mat-select>
-                    </mat-form-field>
-                    <mat-form-field appearance="outline" class="w-[90%]">
-                        <mat-label>Total per Packing*</mat-label>
-                        <input matInput [(ngModel)]="detail.totalPerPacking" (input)="calStock($event,idx)"
-                            [disabled]="idx == 0">
-                    </mat-form-field>
-                    <mat-form-field appearance="outline" class="w-[90%]">
-                        <mat-label>Stock*</mat-label>
-                        <input matInput [(ngModel)]="detail.stock" [disabled]="idx >0"
-                            (input)="setMinimalStock(detail.stock!,idx)">
-                    </mat-form-field>
-                    <mat-form-field appearance="outline" class="w-[90%]">
-                        <mat-label>Sell Price*</mat-label>
-                        <input matInput type="text" [(ngModel)]="detail.sellPrice" currencyMask>
-                    </mat-form-field>
-                    <div class="col-span-4 flex items-start gap-2 -mt-3 mb-3 w-[97%]">
-                        <div class="flex-1">
+                <div *ngFor="let detail of data.detailStock; let idx = index"
+                    class="rounded-xl border border-base-300 bg-base-200/30 p-3 mb-3">
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-semibold uppercase tracking-wide text-base-content/60">
+                            Unit #{{ idx + 1 }}
+                        </span>
+                        <span *ngIf="detail.packing" class="badge badge-ghost badge-xs font-medium">
+                            {{ detail.packing }}
+                        </span>
+                    </div>
+                    <div class="packing-fields-grid">
+                        <mat-form-field appearance="outline" class="w-full min-w-0">
+                            <mat-label>Packing*</mat-label>
+                            <mat-select [(ngModel)]="detail.packing" (selectionChange)="setUnit(detail.packing!,idx)">
+                                <mat-option *ngFor="let s of listUnit" [value]="s.master_detail_desc">
+                                    {{s.master_detail_desc}}</mat-option>
+                            </mat-select>
+                        </mat-form-field>
+                        <mat-form-field appearance="outline" class="w-full min-w-0">
+                            <mat-label>Total per Packing*</mat-label>
+                            <input matInput [(ngModel)]="detail.totalPerPacking" (input)="calStock($event,idx)"
+                                [disabled]="idx == 0">
+                        </mat-form-field>
+                        <mat-form-field appearance="outline" class="w-full min-w-0">
+                            <mat-label>{{ isExistingProduct && !id ? 'Qty Masuk*' : 'Stock*' }}</mat-label>
+                            <input matInput type="number" min="0" [(ngModel)]="detail.stock" [disabled]="idx > 0"
+                                [placeholder]="isExistingProduct && !id ? 'Tambah qty' : ''"
+                                (input)="setMinimalStock(detail.stock!,idx)">
+                        </mat-form-field>
+                        <mat-form-field appearance="outline" class="w-full min-w-0"
+                            [class.price-invalid]="!!sellPriceErrorAt(idx)">
+                            <mat-label>Sell Price*</mat-label>
+                            <input matInput type="text" [(ngModel)]="detail.sellPrice" currencyMask>
+                        </mat-form-field>
+                    </div>
+                    <div *ngIf="sellPriceErrorAt(idx) as priceErr" role="alert"
+                        class="rounded-lg border border-error/40 bg-error/10 px-2.5 py-1.5 mb-2 text-xs text-error font-medium">
+                        {{ priceErr }}
+                    </div>
+                    <div class="flex flex-wrap sm:flex-nowrap items-start gap-2 -mt-1">
+                        <div class="flex-1 min-w-0">
                             <input type="text" autocomplete="off" spellcheck="false" [maxlength]="barcodeMaxLength"
                                 [(ngModel)]="detail.barcode" (ngModelChange)="rowBarcodeChanged()"
                                 (keydown.enter)="rowBarcodeEnter($event, idx)"
@@ -87,7 +133,7 @@
                                 [placeholder]="'Barcode ' + (detail.packing || 'packing ' + (idx + 1)) + ' (opsional)'">
                             <p *ngIf="isDuplicateBarcode(idx)" class="text-xs text-error mt-1">Barcode sama dengan packing lain.</p>
                         </div>
-                        <button type="button" class="btn btn-sm btn-outline" *ngIf="!detail.barcode"
+                        <button type="button" class="btn btn-sm btn-outline shrink-0" *ngIf="!detail.barcode"
                             [disabled]="generatingIdx != undefined" (click)="generateBarcode(idx)"
                             title="Buat barcode internal untuk barang tanpa barcode pabrik">
                             <span *ngIf="generatingIdx == idx" class="loading loading-spinner loading-xs"></span>
@@ -97,38 +143,54 @@
                 </div>
             </div>
             <form action="" [formGroup]="formGroup">
-                <div class="grid grid-cols-[46%,46%] mt-16">
-                    <mat-form-field appearance="outline" class="w-[95%]">
+                <div class="two-col-grid mt-4">
+                    <mat-form-field appearance="outline" class="w-full min-w-0">
                         <mat-label>Minimal Stock</mat-label>
                         <input matInput formControlName="minimalStock">
                     </mat-form-field>
-                    <mat-form-field appearance="outline" class="w-[95%]">
+                    <mat-form-field appearance="outline" class="w-full min-w-0">
                         <mat-label>Unit</mat-label>
-                        <!-- <input matInput formControlName="unit"> -->
                         <mat-select formControlName="unit">
                             <mat-option *ngFor="let s of listUnit" [value]="s.master_detail_desc">
                                 {{s.master_detail_desc}}</mat-option>
                         </mat-select>
                     </mat-form-field>
                 </div>
-                <mat-form-field appearance="outline" class="w-[90%]">
+                <mat-form-field appearance="outline" class="w-full"
+                    [class.price-invalid]="hasInvalidSellPrice()">
                     <mat-label>Harga Beli</mat-label>
                     <input matInput currencyMask type="text" formControlName="hargaBeli">
                 </mat-form-field>
-                <mat-form-field appearance="outline" class="w-[90%]">
+                <div *ngIf="firstSellPriceError() as priceErr" role="alert"
+                    class="w-full rounded-lg border border-error/40 bg-error/10 px-3 py-2 -mt-2 mb-3 text-xs text-error font-medium">
+                    {{ priceErr }}
+                </div>
+                <mat-form-field appearance="outline" class="w-full">
                     <mat-label>Supplier</mat-label>
                     <mat-select formControlName="supplier">
                         <mat-option *ngFor="let s of listSupplier" [value]="s.supplierCode">
                             {{s.supplierName}}</mat-option>
                     </mat-select>
                 </mat-form-field>
-                <mat-form-field appearance="outline" class="w-[90%]">
+                <mat-form-field appearance="outline" class="w-full">
+                    <mat-label>Status Pembelian</mat-label>
+                    <mat-select formControlName="purchaseStatus">
+                        <mat-option *ngFor="let st of listPurchaseStatus" [value]="st.value">
+                            {{ st.label }}
+                        </mat-option>
+                    </mat-select>
+                </mat-form-field>
+                <div *ngIf="formGroup.get('purchaseStatus')?.value === 'TERHUTANG'"
+                    class="w-full rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 mb-3 text-xs text-warning-content">
+                    Pembelian ini akan dicatat sebagai <strong>Terhutang</strong> ke supplier.
+                </div>
+                <mat-form-field appearance="outline" class="w-full">
                     <mat-label>Notes</mat-label>
                     <input matInput formControlName="notes">
                 </mat-form-field>
             </form>
 
-            <button *ngIf="btnSimpan()" [disabled]="!formGroup.valid || hasDuplicateBarcode()"
+            <button *ngIf="btnSimpan()" [disabled]="!formGroup.valid || hasDuplicateBarcode() || !hasValidStockInput() || hasInvalidSellPrice()"
                 class="btn btn-primary w-full mt-2" (click)="simpan()">Simpan</button>
         </div></div>
 
@@ -153,10 +215,15 @@
 
                 <ng-container matColumnDef="stock">
                     <th *matHeaderCellDef mat-sort-header arrowPosition="before">Stock</th>
-                    <td mat-cell *matCellDef="let element" class="text-right">{{
-                        element?.detailStock[element.detailStock?.length
-                        -1]?.stock |number
-                        }}</td>
+                    <td mat-cell *matCellDef="let element" class="text-right">
+                        <ng-container *ngIf="element.isExistingProduct; else normalStockCell">
+                            <span class="font-semibold text-primary">+{{ stagedAddedStock(element) | number:'1.0-2' }}</span>
+                            <span class="block text-xs text-success font-medium">Total: {{ stagedProjectedTotal(element) | number:'1.0-2' }}</span>
+                        </ng-container>
+                        <ng-template #normalStockCell>
+                            {{ element?.detailStock[element.detailStock?.length - 1]?.stock | number:'1.0-2' }}
+                        </ng-template>
+                    </td>
                 </ng-container>
 
                 <ng-container matColumnDef="totalPerPacking">
@@ -188,6 +255,16 @@
                     <th *matHeaderCellDef mat-sort-header>Supplier</th>
                     <td mat-cell *matCellDef=" let element">
                         {{ getsupplierByCode(element.supplier)?.supplierName }}
+                    </td>
+                </ng-container>
+
+                <ng-container matColumnDef="purchaseStatus">
+                    <th *matHeaderCellDef>Status Pembelian</th>
+                    <td mat-cell *matCellDef="let element">
+                        <span class="badge badge-sm font-semibold"
+                            [ngClass]="element.purchaseStatus === 'TERHUTANG' ? 'badge-warning' : 'badge-success text-white'">
+                            {{ element.purchaseStatus === 'TERHUTANG' ? 'Terhutang' : 'Lunas' }}
+                        </span>
                     </td>
                 </ng-container>
 

@@ -39,6 +39,21 @@
           <mat-hint>Printer yang dipilih akan digunakan untuk semua transaksi</mat-hint>
         </mat-form-field>
 
+        <mat-form-field appearance="fill" class="full-width" style="margin-top: 12px;">
+          <mat-label>Format Font Struk</mat-label>
+          <mat-select [(ngModel)]="printMode" (selectionChange)="onPrintModeChange()">
+            <mat-option value="graphic">Font Jelas — Atkinson Hyperlegible (Rekomendasi)</mat-option>
+            <mat-option value="raw">Teks Standar Printer (ESC/POS Bawaan)</mat-option>
+          </mat-select>
+          <mat-hint>Atkinson Hyperlegible membedakan jelas angka 0 (dicoret), 6, 8, dan 9</mat-hint>
+        </mat-form-field>
+
+        <mat-form-field appearance="fill" class="full-width" style="margin-top: 12px;">
+          <mat-label>Ruang Kosong di Ujung Struk untuk Catatan (baris)</mat-label>
+          <input matInput type="number" min="4" max="30" [(ngModel)]="trailingLines" (change)="onTrailingLinesChange()">
+          <mat-hint>Default 14 baris (~4–5 cm ruang kosong tambahan untuk notes tulisan tangan)</mat-hint>
+        </mat-form-field>
+
         <div class="actions">
           <button mat-raised-button color="primary" (click)="testPrint()" [disabled]="!selectedPrinter">
             <mat-icon>print</mat-icon>
@@ -54,6 +69,12 @@
         <div class="info" *ngIf="selectedPrinter">
           <mat-icon>info</mat-icon>
           <p>Printer aktif: <strong>{{ selectedPrinter }}</strong></p>
+        </div>
+
+        <div *ngIf="previewDataUrl && printMode === 'graphic'" style="margin-top: 24px; text-align: center;">
+          <p style="font-size: 13px; color: #666; margin-bottom: 8px;">Preview Struk (Font Atkinson Hyperlegible + Ruang Catatan):</p>
+          <img [src]="previewDataUrl" alt="Preview Struk"
+            style="max-width: 300px; width: 100%; border: 1px dashed #cbd5e1; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); display: inline-block;">
         </div>
       </div>
     </mat-card-content>

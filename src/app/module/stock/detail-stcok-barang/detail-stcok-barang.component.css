@@ -31,3 +31,35 @@ td {
     background-color: rgb(45, 46, 141);
     border-radius: 5px;
 }
+
+.auto-hitung-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 0.5rem;
+}
+
+.packing-fields-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    gap: 0 0.75rem;
+}
+
+.two-col-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    gap: 0 0.75rem;
+}
+
+:host ::ng-deep .packing-fields-grid .mat-form-field-infix,
+:host ::ng-deep .two-col-grid .mat-form-field-infix {
+    width: auto;
+    min-width: 0;
+}
+
+:host ::ng-deep .price-invalid .mat-form-field-outline {
+    color: #ef4444;
+}
+
+:host ::ng-deep .price-invalid .mat-form-field-label {
+    color: #ef4444;
+}

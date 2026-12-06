@@ -2,6 +2,7 @@ import { DatePipe } from '@angular/common';
 import { HttpEventType } from '@angular/common/http';
 import { AfterViewInit, Component, ElementRef, HostListener, OnInit, ViewChild } from '@angular/core';
 import { FormGroup, FormControl, Validators } from '@angular/forms';
+import { MatAutocompleteTrigger } from '@angular/material/autocomplete';
 import { MatPaginator } from '@angular/material/paginator';
 import { MatTableDataSource } from '@angular/material/table';
 import { Observable, Subject } from 'rxjs';
@@ -18,17 +19,9 @@ import { DialogPaymentComponent } from 'src/app/component/dialog-payment/dialog-
 import { MatSort } from '@angular/material/sort';
 import { QzTrayService, SalesReceipt } from 'src/app/services/qz-tray.service';
 import { BarcodeService } from 'src/app/services/barcode.service';
+import { HeldOrder, HeldOrdersService } from 'src/app/service/held-orders.service';
 
-const HELD_ORDERS_KEY = 'lalapos_held_orders_v1';
 const DEFAULT_CUSTOMER = 'Umum';
-
-export interface HeldOrder {
-  id: string;
-  customerName: string;
-  heldAt: string;
-  items: Order[];
-  grandTotal: number;
-}
 
 @Component({
   selector: 'app-detail-order',
@@ -90,11 +83,14 @@ export class DetailOrderComponent implements OnInit, AfterViewInit {
   heldOrders: HeldOrder[] = [];
   showHeldOrders: boolean = true;
   @ViewChild('scanInput') scanInput: ElementRef<HTMLInputElement> | undefined;
+  @ViewChild('merkInput') merkInput: ElementRef<HTMLInputElement> | undefined;
   @ViewChild('customerInput') customerInput: ElementRef<HTMLInputElement> | undefined;
+  @ViewChild('amountInput') amountInput: ElementRef<HTMLInputElement> | undefined;
+  @ViewChild('descTrigger') descTrigger: MatAutocompleteTrigger | undefined;
   // Scans are processed one after another so two quick scans of the same
   // item both count and never create two cart lines.
   private scanQueue: Promise<void> = Promise.resolve();
-  constructor(private datePipe: DatePipe, private restS: RestService, private matDialog: MatDialog, private router: Router, private activeRouter: ActivatedRoute, private qzTray: QzTrayService, private barcode: BarcodeService) {
+  constructor(private datePipe: DatePipe, private restS: RestService, private matDialog: MatDialog, private router: Router, private activeRouter: ActivatedRoute, private qzTray: QzTrayService, private barcode: BarcodeService, private heldOrdersService: HeldOrdersService) {
     this.getMaterBrand();
     this.inputMerk.pipe(debounceTime(700), distinctUntilChanged())
       .subscribe((res: any) => {
@@ -130,6 +126,13 @@ export class DetailOrderComponent implements OnInit, AfterViewInit {
     this.formGroup.get('product_qty')?.disable();
     this.formGroup.get('product_amount')?.disable();
     this.heldOrders = this.loadHeldOrders();
+    const pendingId = this.heldOrdersService.consumePendingResumeId();
+    if (pendingId && !this.id) {
+      const target = this.heldOrders.find(h => h.id === pendingId);
+      if (target) {
+        this.resumeHeldOrder(target);
+      }
+    }
     
   }
 
@@ -155,17 +158,65 @@ export class DetailOrderComponent implements OnInit, AfterViewInit {
   }
 
   ngAfterViewInit(): void {
-    setTimeout(() => this.focusScan());
+    if (this.dataTable.length > 0) {
+      this.dataSource.paginator = this.paginator;
+      this.dataSource.sort = this.sort;
+    }
+    setTimeout(() => this.focusMerk());
+  }
+  focusMerk() {
+    if (!this.id) {
+      this.merkInput?.nativeElement.focus();
+    }
   }
   focusScan() {
     if (!this.id) {
       this.scanInput?.nativeElement.focus();
     }
   }
-  /** Enter in Nama Pembeli jumps to the scan field so the next scan lands there. */
+  /** Enter in Nama Pembeli jumps to the Merek field so the user can pick the next product. */
   customerEnter(event: Event) {
     event.preventDefault();
-    this.focusScan();
+    this.focusMerk();
+  }
+  /** Enter in Jumlah submits / saves the item to the cart when valid. */
+  onAmountEnter(event: Event) {
+    event.preventDefault();
+    this.getSisaStock();
+    const amt = Number(this.formGroup.get('product_amount')?.value);
+    if (this.formGroup.valid && !Number.isNaN(amt) && amt > 0) {
+      this.simpan();
+    }
+  }
+  onBrandSelected(brandName: string) {
+    const matched = this.listBrand.find(f => (f.brandName ?? '').toLowerCase() === (brandName ?? '').toLowerCase());
+    if (matched?.brandCode) {
+      this.getProductByBrand(matched.brandCode);
+    }
+  }
+  onProductSelected(productDesc: string) {
+    const matched = this.listProduct.find(f => f.productDesc === productDesc);
+    if (matched) {
+      this.getDetailProduct(undefined, matched);
+    }
+  }
+  openDescPanel() {
+    this.filterProduct = this._filterProduct(this.formGroup.get('product_desc')?.value || '');
+    if (this.descTrigger && !this.descTrigger.panelOpen && this.filterProduct.length > 0) {
+      this.descTrigger.openPanel();
+    }
+  }
+  toggleDescPanel(event: Event) {
+    event.stopPropagation();
+    this.filterProduct = this._filterProduct(this.formGroup.get('product_desc')?.value || '');
+    if (!this.descTrigger) {
+      return;
+    }
+    if (this.descTrigger.panelOpen) {
+      this.descTrigger.closePanel();
+    } else {
+      this.descTrigger.openPanel();
+    }
   }
   onScan(event?: Event) {
     if (event instanceof KeyboardEvent && event.isComposing) {
@@ -309,7 +360,7 @@ export class DetailOrderComponent implements OnInit, AfterViewInit {
     this.formGroup.get('customer_name')?.enable();
     this.formGroup.get('customer_name')?.setValue(DEFAULT_CUSTOMER);
     this.scanFeedback('warning', 'Bon ' + customerName + ' ditahan. Siap melayani pembeli berikutnya.');
-    this.focusScan();
+    this.focusMerk();
   }
   /** Restores a held cart. If current cart has items, parks it first so nothing is lost. */
   resumeHeldOrder(held: HeldOrder) {
@@ -337,30 +388,17 @@ export class DetailOrderComponent implements OnInit, AfterViewInit {
     this.formGroup.get('customer_name')?.setValue(held.customerName || DEFAULT_CUSTOMER);
     this.refreshTable();
     this.scanMessage = { type: 'success', text: 'Melanjutkan bon ' + held.customerName + ' (' + held.items.length + ' item).' };
-    this.focusScan();
+    this.focusMerk();
   }
   removeHeldOrder(heldId: string) {
     this.heldOrders = this.heldOrders.filter(h => h.id !== heldId);
     this.saveHeldOrders();
   }
   private loadHeldOrders(): HeldOrder[] {
-    try {
-      const raw = localStorage.getItem(HELD_ORDERS_KEY);
-      if (!raw) {
-        return [];
-      }
-      const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
+    return this.heldOrdersService.load();
   }
   private saveHeldOrders() {
-    try {
-      localStorage.setItem(HELD_ORDERS_KEY, JSON.stringify(this.heldOrders));
-    } catch {
-      // Ignore storage quota errors
-    }
+    this.heldOrdersService.save(this.heldOrders);
   }
   /** Adjusts a cart row's quantity by delta (-1 / +1) with stock validation. */
   stepQty(row: Order, delta: number) {
@@ -397,7 +435,7 @@ export class DetailOrderComponent implements OnInit, AfterViewInit {
     }
     if (nextQty === Number(row.product_amount)) {
       if (refocusScan) {
-        this.focusScan();
+        this.focusMerk();
       }
       return true;
     }
@@ -416,7 +454,7 @@ export class DetailOrderComponent implements OnInit, AfterViewInit {
       }
     }
     if (refocusScan) {
-      this.focusScan();
+      this.focusMerk();
     }
     return true;
   }
@@ -500,12 +538,17 @@ export class DetailOrderComponent implements OnInit, AfterViewInit {
     })
   }
   getProductByBrand(brand: string) {
+    if (!brand) {
+      return;
+    }
     this.formGroup.get('product_desc')?.reset();
+    this.listProduct = [];
     this.filterProduct = [];
     this.formGroup.get('product_brand_code')?.setValue(brand);
     this.restS.getProductByBrand(brand).subscribe(event => {
       if (event.type == HttpEventType.Response && event.body && event.ok) {
-        this.listProduct = Object(event.body)['output_schema'];
+        this.listProduct = Object(event.body)['output_schema'] || [];
+        this.filterProduct = this._filterProduct(this.formGroup.get('product_desc')?.value || '');
       }
     })
   }
@@ -564,11 +607,14 @@ export class DetailOrderComponent implements OnInit, AfterViewInit {
       }
     ]
     let packing = this.formGroup.get('product_unit')?.value;
+    if (!packing && !product_amount) {
+      const firstUnit = this.listUnit.find(u => u.packing && u.packingCode);
+      if (firstUnit?.packingCode) {
+        packing = firstUnit.packingCode;
+        this.formGroup.get('product_unit')?.setValue(packing);
+      }
+    }
     let cPacking = this.listUnit.find(f => f.packingCode == packing);
-    // console.log(packing,)
-    // console.log(cPacking)
-    // console.log(product_amount)
-    // console.log(parseInt(product_amount?.toString()!) + (cPacking?.stock ? cPacking?.stock : 0))
     if (product_amount) {
       this.formGroup.get('product_qty')?.setValue(parseInt(product_amount) + (cPacking?.stock ? cPacking?.stock : 0));
       this.formGroup.get('product_amount')?.setValue(0);
@@ -577,7 +623,15 @@ export class DetailOrderComponent implements OnInit, AfterViewInit {
       } catch (error) {
 
       }
-
+    } else if (packing) {
+      this.getSisaStock();
+      setTimeout(() => {
+        const el = this.amountInput?.nativeElement;
+        if (el) {
+          el.focus();
+          el.select();
+        }
+      });
     }
 
 
@@ -635,8 +689,9 @@ export class DetailOrderComponent implements OnInit, AfterViewInit {
     this.formGroup.get('customer_name')?.setValue(temp.customer_name || DEFAULT_CUSTOMER);
     this.formGroup.get('product_amount')?.disable();
     this.listProduct = [];
+    this.filterProduct = [];
     this.listUnit = [];
-    this.focusScan();
+    setTimeout(() => this.focusMerk());
   }
   edit(row: Order) {
     // By row identity: one product can be on several lines (one per packing).
@@ -707,7 +762,7 @@ export class DetailOrderComponent implements OnInit, AfterViewInit {
 
       this.disabelBtn = true;
       const dialogPayment = this.matDialog.open(DialogPaymentComponent, {
-        width: '460px',
+        width: '520px',
         maxWidth: '95vw',
         data: {
           total: order.grandTotal
@@ -715,16 +770,22 @@ export class DetailOrderComponent implements OnInit, AfterViewInit {
       });
       dialogPayment.afterClosed().subscribe(dp => {
         if (dp?.pembayaran != undefined && dp?.kembalian != undefined) {
-          console.log(dp)
           order.change = dp.kembalian;
           order.payment = dp.pembayaran;
           order.paymentMethod = dp.paymentMethod || 'TUNAI';
+          order.payments = dp.payments;
+          order.allowPartial = !!dp.allowPartial;
+          order.paymentNotes = dp.paymentNotes;
+          order.paymentStatus = dp.paymentStatus;
+          order.remainingAmount = dp.remainingAmount;
 
           this.restS.postAddOrder(JSON.stringify(order)).subscribe(async event => {
             if (event.type == HttpEventType.Response && event.ok && event.body) {
               // Backend returns the generated invoice code in output_schema (may be empty on older backends)
               const salesHeaderCode = Object(event.body)['output_schema'];
-              let question = "Berhasil menambahkan Order";
+              let question = order.paymentStatus === 'SEBAGIAN'
+                ? `Berhasil menyimpan Order (Pembayaran Sebagian, Sisa Rp ${(order.remainingAmount || 0).toLocaleString('id-ID')})`
+                : "Berhasil menambahkan Order";
               try {
                 await this.printReceipt(order, typeof salesHeaderCode == 'string' ? salesHeaderCode : undefined);
               } catch (printError: any) {
@@ -748,7 +809,12 @@ export class DetailOrderComponent implements OnInit, AfterViewInit {
               this.disabelBtn = false
             }
           }, error => {
-            this.disabelBtn = false
+            this.disabelBtn = false;
+            const errMsg = error?.error?.output_schema || error?.error?.error_schema?.error_message?.indonesian || 'Gagal menyimpan order.';
+            this.matDialog.open(DialogComponent, {
+              width: '380px',
+              data: { question: errMsg, yesStr: 'Ok' }
+            });
           })
         } else
           this.disabelBtn = false
@@ -772,7 +838,10 @@ export class DetailOrderComponent implements OnInit, AfterViewInit {
       grandTotal: order.grandTotal,
       payment: order.payment || 0,
       change: order.change || 0,
-      paymentMethod: order.paymentMethod || 'TUNAI'
+      paymentMethod: order.paymentMethod || 'TUNAI',
+      paymentStatus: order.paymentStatus,
+      remainingAmount: order.remainingAmount,
+      payments: order.payments
     };
     const printerName = await this.qzTray.resolvePrinter();
     await this.qzTray.printSalesReceipt(printerName, receipt);

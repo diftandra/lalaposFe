@@ -12,7 +12,10 @@ export type Stock = {
     notes?: string,
     unit?: number,
     detailStock: StockDetail[],
-    status?: any
+    status?: any,
+    purchaseStatus?: 'LUNAS' | 'TERHUTANG',
+    isExistingProduct?: boolean,
+    existingStockByLevel?: number[]
 
 }
 export type StockDetail = {
@@ -61,7 +64,9 @@ export type StockBeGet = {
     isLowStock: boolean,
     productEntryDate: Date,
     supplierCode: string,
+    supplier?: string,
     notes: string,
+    purchaseStatus?: 'LUNAS' | 'TERHUTANG' | string,
     updated_date: string | Date
 }
 export type StockBePost = {
@@ -93,7 +98,9 @@ export type StockBePost = {
     basePrice?: number,
     minStock?: number,
     supplier: string,
-    notes?: string
+    notes?: string,
+    isAddition?: boolean,
+    purchaseStatus?: 'LUNAS' | 'TERHUTANG'
 }
 export type Csv = {
     Brand?: any;
@@ -134,12 +141,24 @@ export type stockD = {
     unit_amount: string,
     discount: number,
 }
+export type SalesPaymentHistory = {
+    sales_payment_id?: string,
+    payment_method: string,
+    amount: number,
+    payment_date: string | Date,
+    notes?: string
+}
 export type stockH = {
     sales_header_code: string,
     customer_name: string,
     order_date: string | Date,
     total: number,
-    payment_method?: string
+    payment?: number,
+    change?: number,
+    remaining_amount?: number,
+    payment_status?: string,
+    payment_method?: string,
+    payments?: SalesPaymentHistory[]
 }
 export const listHeader: pairValue[] =
     [{ key: 'string', value: "Brand" },

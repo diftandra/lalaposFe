@@ -1,8 +1,8 @@
 <div class="px-4 sm:px-8 pb-10">
     <h1 class="text-2xl font-bold text-base-content mb-5">Input Order Barang</h1>
-    <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,28%),minmax(0,72%)] gap-5">
+    <div class="grid grid-cols-1 xl:grid-cols-[minmax(360px,35%),minmax(0,65%)] gap-5">
 
-        <div class="card bg-base-100 shadow-md"><div class="card-body p-5">
+        <div class="card bg-base-100 shadow-md"><div class="card-body p-4 sm:p-5">
             <div *ngIf="!id" class="mb-4">
                 <div class="flex items-center justify-between">
                     <label for="scan-order" class="text-sm font-semibold">Scan Barcode</label>
@@ -27,57 +27,65 @@
                 <div class="divider text-xs text-base-content/50 my-2">atau input manual</div>
             </div>
             <form [formGroup]="formGroup" (ngSubmit)="formGroup.valid && simpan()">
-                <mat-form-field appearance="outline" class="w-[90%]">
+                <mat-form-field appearance="outline" class="w-full">
                     <mat-label>Tanggal Jam</mat-label>
                     <input matInput formControlName="product_entry_date">
                 </mat-form-field>
-                <mat-form-field appearance="outline" class="w-[90%]">
+                <mat-form-field appearance="outline" class="w-full">
                     <mat-label>Nama Pembeli</mat-label>
                     <input matInput formControlName="customer_name" #customerInput (keydown.enter)="customerEnter($event)">
                 </mat-form-field>
-                <mat-form-field appearance="outline" class="w-[90%]">
+                <mat-form-field appearance="outline" class="w-full">
                     <mat-label>Kode Produk</mat-label>
                     <input matInput formControlName="product_code">
-                    <div class="absolute left-[80%] top-1 w-8 h-8 border-4 border-t-[#1BAAE2] rounded-full animate-spin"
+                    <div class="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 border-4 border-t-[#1BAAE2] rounded-full animate-spin"
                         [ngClass]="{ hidden: !loadingDetail }"></div>
                 </mat-form-field>
 
-                <mat-form-field appearance="outline" class="w-[90%]">
+                <mat-form-field appearance="outline" class="w-full">
                     <mat-label>Merek</mat-label>
-                    <input matInput formControlName="merkName" [matAutocomplete]="auto"
+                    <input matInput #merkInput formControlName="merkName" [matAutocomplete]="auto"
                         (input)="inputMerk.next($event)">
                 </mat-form-field>
-                <mat-autocomplete autoActiveFirstOption #auto="matAutocomplete">
-                    <mat-option *ngFor="let option of filterBrand | async" [value]="option.brandName"
-                        (click)="getProductByBrand(option.brandCode)">
+                <mat-autocomplete autoActiveFirstOption #auto="matAutocomplete"
+                    (optionSelected)="onBrandSelected($event.option.value)">
+                    <mat-option *ngFor="let option of filterBrand | async" [value]="option.brandName">
                         {{option.brandName}}
                     </mat-option>
                 </mat-autocomplete>
 
-                <mat-form-field appearance="outline" class="w-[90%]">
-                    <mat-label>Deskripsi</mat-label>                    
-                    <input matInput formControlName="product_desc" [matAutocomplete]="auto2">
+                <mat-form-field appearance="outline" class="w-full">
+                    <mat-label>Deskripsi</mat-label>
+                    <input matInput #descTrigger="matAutocompleteTrigger"
+                        formControlName="product_desc" [matAutocomplete]="auto2"
+                        (focus)="openDescPanel()" placeholder="Pilih atau ketik deskripsi...">
+                    <button mat-icon-button matSuffix type="button" tabindex="-1"
+                        (click)="toggleDescPanel($event)" aria-label="Tampilkan daftar deskripsi">
+                        <svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" class="text-base-content/60">
+                            <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd"/>
+                        </svg>
+                    </button>
                 </mat-form-field>
 
-                <mat-autocomplete autoActiveFirstOption #auto2="matAutocomplete">
-                    <mat-option *ngFor="let option of filterProduct " [value]="option.productDesc"
-                        (click)="getDetailProduct(undefined, option)">
+                <mat-autocomplete autoActiveFirstOption #auto2="matAutocomplete"
+                    (optionSelected)="onProductSelected($event.option.value)">
+                    <mat-option *ngFor="let option of filterProduct" [value]="option.productDesc">
                         {{option.productDesc}}
                     </mat-option>
                 </mat-autocomplete>
 
-                <div class="grid grid-cols-[25%,40%,25%]">
-                    <mat-form-field appearance="outline" class="w-[95%]">
+                <div class="order-qty-grid">
+                    <mat-form-field appearance="outline" class="w-full min-w-0">
                         <mat-label>Jumlah</mat-label>
-                        <input matInput formControlName="product_amount" (input)="getSisaStock()">
+                        <input matInput #amountInput inputmode="numeric" formControlName="product_amount"
+                            (input)="getSisaStock()" (keydown.enter)="onAmountEnter($event)">
                     </mat-form-field>
-                    <mat-form-field appearance="outline" class="w-[95%]">
+                    <mat-form-field appearance="outline" class="w-full min-w-0">
                         <mat-label>Harga Satuan</mat-label>
                         <input matInput formControlName="harga_satuan" currencyMask type="text">
                     </mat-form-field>
-                    <mat-form-field appearance="outline" class="w-[100%]">
-                        <mat-label>satuan</mat-label>
-
+                    <mat-form-field appearance="outline" class="w-full min-w-0">
+                        <mat-label>Satuan</mat-label>
                         <mat-select formControlName="product_unit" (selectionChange)="getSisaStock()">
                             <mat-option *ngFor="let s of listUnit"
                                 [ngClass]="{'hidden':s.packing == undefined ||s.packing == ''  }"
@@ -87,11 +95,11 @@
                     </mat-form-field>
                 </div>
 
-                <mat-form-field appearance="outline" class="w-[90%]">
+                <mat-form-field appearance="outline" class="w-full">
                     <mat-label>Sisa Stock</mat-label>
                     <input matInput formControlName="product_qty">
                 </mat-form-field>
-                <mat-form-field appearance="outline" class="w-[90%]">
+                <mat-form-field appearance="outline" class="w-full">
                     <mat-label>Diskon</mat-label>
                     <input matInput formControlName="discount" currencyMask type="text">
                 </mat-form-field>
