@@ -102,13 +102,13 @@
     <div role="status" aria-live="polite"
       class="rounded-xl px-4 py-3 space-y-1 border"
       [ngClass]="{
-        'bg-success/10 border-success/30 text-success': totalPaid >= total && totalPaid > 0,
-        'bg-warning/10 border-warning/30 text-warning-content': isPartialPayment,
-        'bg-error/10 border-error/30 text-error': !allowPartial && totalPaid < total,
-        'bg-base-200 border-base-300 text-base-content/60': totalPaid === 0 && allowPartial
+        'bg-emerald-700 border-emerald-800 text-white shadow-sm': totalPaid >= total && totalPaid > 0,
+        'bg-amber-100 border-amber-400 text-amber-900': isPartialPayment,
+        'bg-red-100 border-red-400 text-red-900': !allowPartial && totalPaid < total,
+        'bg-base-200 border-base-300 text-base-content/70': totalPaid === 0 && allowPartial
       }">
       <div class="flex items-baseline justify-between">
-        <span class="text-sm font-medium">
+        <span class="text-sm font-semibold">
           <ng-container *ngIf="totalPaid >= total">Kembalian</ng-container>
           <ng-container *ngIf="isPartialPayment">Sisa Belum Dibayar (Sebagian)</ng-container>
           <ng-container *ngIf="!allowPartial && totalPaid < total">Kurang Bayar</ng-container>
@@ -118,7 +118,7 @@
           Rp {{ (totalPaid >= total ? changeAmount : remainingToPay) | number }}
         </span>
       </div>
-      <div *ngIf="paymentGroups.length > 1" class="flex items-baseline justify-between text-xs opacity-80">
+      <div *ngIf="paymentGroups.length > 1" class="flex items-baseline justify-between text-xs opacity-90">
         <span>Total Dibayar ({{ paymentGroups.length }} metode)</span>
         <span class="font-semibold">Rp {{ totalPaid | number }}</span>
       </div>
